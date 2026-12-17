@@ -52,6 +52,7 @@ export default function useRadarRadialLoop({
   site, stamps, enabled, noiseFilter, dualPolClean = false, product = "N0B", paused = false, palette = "nws",
 }) {
   const [byStamp, setByStamp] = useState({});
+  const [missing, setMissing] = useState([]);
   // stamp → {url, bounds} for rendered frames, {miss: true, at} for
   // known-absent scans. Lives in a ref so the pump can mutate it without
   // re-running effects; `byStamp` is the published, render-ready view.
@@ -73,6 +74,7 @@ export default function useRadarRadialLoop({
     generationRef.current += 1;
     revokeAll();
     setByStamp({});
+    setMissing([]);
   }, [site, product, noiseFilter, dualPolClean, enabled, palette]);
 
   useEffect(() => {
@@ -125,7 +127,7 @@ export default function useRadarRadialLoop({
             const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
             if (cancelled || generationRef.current !== gen) return;
             if (blob) {
-              cacheRef.current.set(s, { url: URL.createObjectURL(blob), bounds });
+              cacheRef.current.set(s, { url: URL.createObjectURL(blob), bounds, scanTime: d.scanTime });
               publish();
             } else {
               cacheRef.current.set(s, { miss: true, at: Date.now() });
@@ -138,6 +140,10 @@ export default function useRadarRadialLoop({
           // Transient failure — treat like a miss so it retries later
           // instead of hot-looping against a down server.
           cacheRef.current.set(s, { miss: true, at: Date.now() });
+        }
+        if (!cancelled && generationRef.current === gen) {
+          const misses = stamps.filter((stamp) => cacheRef.current.get(stamp)?.miss);
+          setMissing((prev) => !misses.length && !prev.length ? prev : misses);
         }
         await new Promise((r) => setTimeout(r, PACE_MS));
         s = nextStamp();
@@ -158,5 +164,5 @@ export default function useRadarRadialLoop({
   // the page otherwise.
   useEffect(() => () => revokeAll(), []);  // eslint-disable-line react-hooks/exhaustive-deps -- unmount-only cleanup of the ref cache
 
-  return { byStamp };
+  return { byStamp, missing };
 }

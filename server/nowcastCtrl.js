@@ -48,7 +48,7 @@ const { createKeyedSingleFlight } = require("./singleFlight");
 const { listHourKeys } = require("./nexradBucket");
 const { fetchRadialByKey, keyForEpoch, CLASS_PRODUCT } = require("./radarRadialCtrl");
 const { PRODUCTS: MRMS_TYPE_PRODUCTS } = require("./mrmsPrecipTypeCtrl");
-const { resolveRadarSite, overrideSite, isFailoverActive, resolveFailover, STALE_AFTER_MS } = require("./iemRadarCtrl");
+const { resolveRadarSite, overrideSite, loadWithFallback, STALE_AFTER_MS } = require("./iemRadarCtrl");
 const { keyNearest, fetchGrid } = require("./mrmsHailCtrl");
 const { fetchTracks } = require("./stormTracksCtrl");
 const precipType = require("./precipType");
@@ -2107,33 +2107,10 @@ async function nowcastForPoint(lat, lon, querySite = "") {
     candidates = Array.isArray(resolved.candidates) ? resolved.candidates : [];
   }
 
-  let activeSite = primarySite;
-  let fallbackFrom = null;
-  if (isFailoverActive(primarySite)) {
-    const fo = await resolveFailover(primarySite, { lat, lon, candidates });
-    activeSite = fo.site;
-    fallbackFrom = fo.fallbackFrom;
-  }
-
-  const result = await fetchNowcast(activeSite, { lat, lon });
-  const staleOrMissing = !result
-    || (!result.available && (result.reason === "no-recent-scans" || result.reason === "no-decodable-scans"))
-    || (result.available && (!Number.isFinite(Date.parse(result.scanTime || "")) || Date.now() - Date.parse(result.scanTime) > STALE_AFTER_MS));
-
-  if (activeSite === primarySite && staleOrMissing) {
-    const fo = await resolveFailover(primarySite, { lat, lon, candidates });
-    if (fo.fallbackFrom && fo.site !== primarySite) {
-      try {
-        const fbResult = await fetchNowcast(fo.site, { lat, lon });
-        if (fbResult && (fbResult.available || !result || !result.available)) {
-          return { ...fbResult, fallbackFrom: primarySite };
-        }
-      } catch {
-        // Fall through to returning primary result when fallback fetch fails.
-      }
-    }
-  }
-  return { ...result, fallbackFrom };
+  const result = await loadWithFallback(primarySite, { lat, lon, candidates },
+    (site) => fetchNowcast(site, { lat, lon }),
+    usableNowcast);
+  return { ...result.data, fallbackFrom: result.fallbackFrom };
 }
 
 /**
@@ -2180,7 +2157,12 @@ function getNowcastSkill(req, res) {
   return res.status(200).json({ leads: VERIFY_LEADS, pins, hindcast: HINDCAST }).end();
 }
 
+function usableNowcast(value) {
+  return Boolean(value?.available && Date.parse(value.scanTime) >= Date.now() - STALE_AFTER_MS);
+}
+
 module.exports = {
+  usableNowcast,
   getNowcast,
   nowcastForPoint,
   getNowcastSkill,

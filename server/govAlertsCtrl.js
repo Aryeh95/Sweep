@@ -100,12 +100,19 @@ function filterExpiredAlerts(alerts, nowMs = Date.now()) {
  *   HAT caller omits it, so test alerts never reach the LED matrix.
  * @returns {Promise<Array<Object>>} Sorted alerts, possibly empty.
  */
-async function getActiveAlertsAt(lat, lon, { showTest = false } = {}) {
-  const results = await Promise.all(
-    Object.values(sources).map((src) => src.tryAlerts(lat, lon, { showTest }).catch(() => null))
-  );
-  const merged = results.filter(Array.isArray).flat();
-  return filterExpiredAlerts(filterTestAlerts(sortBySeverity(merged), showTest));
+async function getActiveAlertsAt(lat, lon, opts) {
+  return (await getAlertReport(lat, lon, opts)).alerts;
+}
+
+// Keep source failures distinct from an authoritative empty response.
+async function getAlertReport(lat, lon, { showTest = false } = {}) {
+  const entries = await Promise.all(Object.entries(sources).map(async ([name, src]) => {
+    const alerts = await src.tryAlerts(lat, lon, { showTest }).catch(() => null);
+    return { name: name.toUpperCase(), alerts };
+  }));
+  const failedSources = entries.filter((e) => !Array.isArray(e.alerts)).map((e) => e.name);
+  const merged = entries.flatMap((e) => Array.isArray(e.alerts) ? e.alerts : []);
+  return { alerts: filterExpiredAlerts(filterTestAlerts(sortBySeverity(merged), showTest)), failedSources };
 }
 
 /**
@@ -133,15 +140,15 @@ async function getWeatherAlerts(req, res) {
   // (itself localhost) clean until the maintainer flips its per-device toggle.
   // A forged `?showTest=1` from a remote client is inert (isLocal false).
   const showTest = req.isLocal && req.query.showTest === "1";
-  const sorted = await getActiveAlertsAt(lat, lon, { showTest });
+  const report = await getAlertReport(lat, lon, { showTest });
 
   // 60 s HTTP cache, matching the NWS point cache: the kiosk wakes from
   // sleep for a new warning at home, so this answer must not sit in a
   // browser cache for minutes (it was 300 s). When test alerts are revealed
   // the body varies on locality, so it must NOT be shared by a cache (or a
   // future same-host proxy — see CLAUDE.md's reverse-proxy caveat).
-  res.set("Cache-Control", showTest ? "private, max-age=0, no-store" : "public, max-age=60");
-  return res.status(200).json({ alerts: sorted }).end();
+  res.set("Cache-Control", showTest || report.failedSources.length ? "private, max-age=0, no-store" : "public, max-age=60");
+  return res.status(200).json(report).end();
 }
 
 /**

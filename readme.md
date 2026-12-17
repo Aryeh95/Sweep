@@ -51,6 +51,27 @@ nothing; `cd app && npm run apk` still builds a debug APK locally. On a
 fresh fork GitHub disables workflows until they are enabled once under the
 repository's **Actions** tab.
 
+## Radar views on a touchscreen
+
+Tap the layers icon in the map controls to open **Radar views**. Choose
+Rain, Storm, Rotation, Winter or Satellite, or tap **Save current**. A
+suggested name works without a keyboard. Each browser can store up to
+20 views with the radar product, overlays, palette, noise filter, zoom
+and light/dark opacity. Tap Delete twice within four seconds to remove one.
+
+Compare reflectivity with velocity, correlation, an earlier scan or a
+nearby radar within 250 km. Drag the round handle to adjust the split.
+Pinch and pan either side to move both together. Each side shows its own
+scan time. The historical view requires a scan within five minutes of the
+30-minute target. Close the comparison to return to the main map.
+
+When a point alert source fails, Sweep indicates which source is unavailable
+and keeps that source’s unexpired alerts in memory for the same location
+and test setting. A successful empty response clears that source’s alerts.
+The cache does not survive a reload. Radar backups must have fresh scans
+before taking over. If a candidate fails validation, Sweep checks the next
+online station within 250 km.
+
 ## What it shows
 
 **Two radar layers, blended by zoom level**

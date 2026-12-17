@@ -119,6 +119,13 @@ export default function useRadarRadial({
     const gen = genRef.current;
     const frameId = `${site}|${product}`;
     if (heldIdRef.current !== frameId) {
+      if (heldIdRef.current !== null) {
+        lastKeyRef.current = null;
+        binsRef.current = null;
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = null;
+        setState({ url: null, bounds: null, scanTime: null, stale: false, valueAt: null });
+      }
       heldIdRef.current = frameId;
       cleanFrameRef.current = null;
     }

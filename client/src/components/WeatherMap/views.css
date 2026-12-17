@@ -1,0 +1,95 @@
+.panel, .compare {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  border: 1px solid #405366;
+  border-radius: 18px;
+  width: min(94vw, 460px);
+  max-height: 92dvh;
+  overflow: auto;
+  color: #edf6ff;
+  background: #101b26;
+  padding: 18px;
+  font: 500 15px/1.4 system-ui, sans-serif;
+  box-shadow: 0 20px 72px #0007;
+}
+.panel::backdrop, .compare::backdrop { background: #06101bb0; }
+.compare[open] {
+  display: flex;
+  flex-direction: column;
+  width: 97vw;
+  height: 95dvh;
+  max-height: 95dvh;
+  padding: 10px;
+}
+.panel header, .compare header, .labels, .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+dialog.panel header { font-size: 20px; }
+dialog.panel h3 { font-size: 14px; color: #a7bdd0; margin: 18px 0 8px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+dialog.panel button, dialog.compare button, .panel input {
+  box-sizing: border-box;
+  font: 600 14px/1.3 system-ui, sans-serif;
+  background: #203244;
+  color: #edf6ff;
+  padding: 10px;
+  border: 1px solid #3b5368;
+  border-radius: 10px;
+  min-height: 48px;
+  min-width: 48px;
+  touch-action: manipulation;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.panel button:hover, .compare button:hover { background: #304c66; }
+.panel button:disabled { opacity: 0.55; }
+dialog.panel .row > :first-child { flex: 1; min-width: 0; text-align: left; }
+dialog.panel input { background: #0c151e; cursor: text; }
+
+.choices, .stations { display: grid; gap: 8px; margin: 6px 0 10px; }
+.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stations { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+dialog .choices button[aria-pressed="true"] { color: #92f8de; background: #17413f; border-color: #54baa4; }
+dialog .choices button { padding: 6px; }
+dialog.panel .stations button { text-align: left; }
+dialog.panel .row button[type="submit"] { color: #92f8de; }
+dialog.panel .row input { min-width: 0; }
+dialog.panel button:active, dialog.compare button:active { background: #295675; }
+dialog.panel .grid button { text-align: left; border-left: 3px solid #69ceba; }
+dialog.panel .grid button:nth-child(2) { border-left-color: #ffbc66; }
+dialog.panel .grid button:nth-child(3) { border-left-color: #f5838b; }
+dialog.panel .grid button:nth-child(4) { border-left-color: #91c8ff; }
+dialog.panel .grid button:nth-child(5) { border-left-color: #b9a3ff; }
+dialog.panel button:focus-visible, dialog.compare button:focus-visible {
+  outline: 2px solid #7ce8dd;
+  outline-offset: 2px;
+}
+.warning { background: #832d31; color: white; padding: 8px; border-radius: 8px; }
+.labels { font-size: 13px; font-variant-numeric: tabular-nums; color: #b6cede; margin-top: 8px; }
+.labels strong { color: #fff; }
+.labels > :last-child { text-align: right; }
+.canvas { position: relative; flex: 1; min-height: 160px; overflow: hidden; border-radius: 10px; }
+.divider { position: absolute; top: 0; bottom: 0; width: 2px; background: white; box-shadow: 0 0 5px #0009; z-index: 1001; pointer-events: none; }
+dialog.compare .divider button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  width: 56px;
+  height: 56px;
+  background: #101b26;
+  border: 2px solid white;
+  color: white;
+  font-size: 20px;
+  padding: 0;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: ew-resize;
+}

@@ -354,3 +354,50 @@ test("getRadarFrames fails over for a manual site pin and fails open when status
     axios.get = origGet;
   }
 });
+
+test("two polls with an empty, stale or failed backup retain the primary", async () => {
+  const options = { statusLoader: async () => ({ available: true, sites: {
+    LWX: { state: "offline" }, DOX: { state: "online" },
+  } }) };
+  const old = { frames: [{ epoch: Date.now() - 3600000 }] };
+  const usable = (data) => !iem.framesAreStale(data.frames);
+  for (const backup of [{ frames: [] }, old, null]) {
+    for (let poll = 0; poll < 2; poll++) {
+      const result = await iem.loadWithFallback("LWX", options, async (site) => {
+        if (site === "LWX") return old;
+        if (!backup) throw new Error("timeout");
+        return backup;
+      }, usable, true);
+      assert.equal(result.data, old);
+      assert.equal(result.site, "LWX");
+      assert.equal(iem.isFailoverActive("LWX"), false);
+    }
+  }
+});
+
+test("revalidate an active backup, try the next station and recover when both fail", async () => {
+  const options = { lat: 38.83, lon: -75.44, statusLoader: async () => ({ available: true, sites: {
+    LWX: { state: "offline" }, DOX: { state: "online" }, DIX: { state: "online" },
+  } }) };
+  const fresh = { frames: [{ epoch: Date.now() }] };
+  let working = "DOX";
+  const poll = () => iem.loadWithFallback("LWX", options, async (site) =>
+    site === working ? fresh : { frames: [] }, (d) => !iem.framesAreStale(d.frames), true);
+  assert.equal((await poll()).site, "DOX");
+  working = "DIX";
+  assert.equal((await poll()).site, "DIX");
+  working = "";
+  assert.equal((await poll()).site, "LWX");
+  assert.equal(iem.isFailoverActive("LWX"), false);
+});
+
+test("nowcast validation rejects a stale alternate without publishing frame failover", async () => {
+  const options = { statusLoader: async () => ({ available: true, sites: {
+    LWX: { state: "offline" }, DOX: { state: "online" },
+  } }) };
+  const load = async (site) => ({ available: true, site, scanTime: new Date(0).toISOString() });
+  const result = await iem.loadWithFallback("LWX", options, load,
+    require("../server/nowcastCtrl").usableNowcast);
+  assert.equal(result.site, "LWX");
+  assert.equal(iem.isFailoverActive("LWX"), false);
+});

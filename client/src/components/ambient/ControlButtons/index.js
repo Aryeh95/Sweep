@@ -18,6 +18,7 @@ import { InlineIcon } from "@iconify/react";
  * / map) with inconsistent stroke weights and corner radii. Carbon
  * gives a single 24×24 grid with a 2-px stroke across every glyph for
  * a coherent visual rhythm in the dock. */
+import layersIcon from "@iconify/icons-carbon/layers";
 import centerCircleIcon from "@iconify/icons-carbon/center-circle";
 import locationFilledIcon from "@iconify/icons-carbon/location-filled";
 import locationOutlineIcon from "@iconify/icons-carbon/location";
@@ -144,6 +145,7 @@ const ControlButtons = ({ labelled = false }) => {
     cycleSatelliteMode,
     toggleLightning,
     toggleNowcast,
+    setViewsOpen,
     cycleRadarNoiseMode,
     toggleRadarVelocity,
     toggleRadarPrecipType,
@@ -1163,6 +1165,12 @@ const ControlButtons = ({ labelled = false }) => {
         {withLabel(btnRecenter)}
         {withLabel(btnPlaces)}
         {withLabel(btnMarker)}
+        {withLabel(
+          <div key="views" data-dock-priority="secondary" title={t("views.title")}
+            aria-label={t("views.title")} onClick={() => setViewsOpen("picker")}>
+            <InlineIcon icon={layersIcon} />
+          </div>
+        )}
         {withLabel(btnTimeline)}
         {withLabel(btnLegend)}
         {withLabel(btnWeatherAlerts)}

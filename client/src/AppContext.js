@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { mergeReport } from "~/ui/alertReport";
 import { EMBED } from "~/ui/embed";
 import { getSettings } from "~/settings";
 import PropTypes from "prop-types";
@@ -817,6 +818,25 @@ export function AppContextProvider({ children }) {
     setRadarPaletteState(value);
     try { window.localStorage.setItem(RADAR_PALETTE_STORAGE_KEY, value); } catch { /* localStorage may be unavailable */ }
   }, []);
+  const applyRadarView = useCallback((view) => {
+    const fields = {
+      showWeatherAlerts: setShowWeatherAlerts, showStormTracks: setShowStormTracks,
+      showLightning: setShowLightning, showRadar: setShowRadar, showRadarSites: setShowRadarSites,
+      satelliteMode: setSatelliteMode, radarProduct: setRadarProduct, radarNoiseFilter: setRadarNoiseMode,
+      showNowcast: setShowNowcast,
+    };
+    for (const [key, setter] of Object.entries(fields)) {
+      if (view[key] === undefined) continue;
+      setter(view[key]);
+      try { window.localStorage.setItem(key, String(view[key])); } catch { /* Session only. */ }
+    }
+    if (view.radarPalette) setRadarPalette(view.radarPalette);
+    if (view.zoom != null) setZoomToLevel(view.zoom);
+    if (view.light != null) setRadarOpacityLight(view.light);
+    if (view.dark != null) setRadarOpacityDark(view.dark);
+    setViewsOpen(false);
+  }, [setRadarPalette]);
+
   // Whether the dashed radius ring is drawn alongside the nearby-alerts
   // layer. Per-device display preference (localStorage), DEFAULT ON so the
   // existing "polygons + ring" look is preserved; a user who wants the bare
@@ -844,16 +864,18 @@ export function AppContextProvider({ children }) {
   // (CAMS global via GEOS-CF), but blank in many regions. When
   // /api/pollen returns `available: false` the MetricsGrid hides
   // the 5th cell silently.
-  // Active government weather alerts at mapGeo, sorted server-side by
-  // descending severity. NWS for the US, ECCC for Canada — see
-  // server/govAlertsCtrl.js. Empty array means "no upstream alert
-  // covers this point right now"; the radar-derived banner remains
-  // the source of truth in that case. The poll uses the same 10 min
-  // cadence the roadmap specified — alerts don't change minute-to-
-  // minute and the upstreams already cache aggressively.
-  const [govAlerts, setGovAlerts] = useState([]);
+  // Per-device, localhost-only opt-in to reveal NWS test/exercise alerts (CAP
+  // status !== "Actual"). Off by default; persisted to localStorage. When on,
+  // the alerts fetches append `showTest=1` — but the server only honors it for
+  // local requests, so a remote client neither sees the toggle nor the data.
+  const [showTestAlerts, setShowTestAlerts] = useState(false);
+  const [alertReport, setAlertReport] = useState(null);
+  const alertKey = mapGeo ? `${mapGeo.latitude},${mapGeo.longitude}|${showTestAlerts}` : null;
+  const govAlerts = useMemo(() => alertReport?.key === alertKey ? alertReport.alerts : [], [alertReport, alertKey]);
+  const alertFailure = alertReport?.key === alertKey ? alertReport.failed.join(", ") : "";
+  const [viewsOpen, setViewsOpen] = useState(false);
   // Mirror ref (same convention as LayoutMobile's pullArmedRef):
-  // `govAlerts` is replaced by the 10-min poll further down, and having
+  // `govAlerts` is replaced by the two-minute poll further down, and having
   // the two alert-index callbacks below close over it gave them a fresh
   // identity on every poll payload — which rippled a new context value
   // to every consumer. They only need the list length *at call time*
@@ -986,11 +1008,6 @@ export function AppContextProvider({ children }) {
   // alerts. Off by default; persisted to localStorage like mouseHide.
   // Threaded into selectEligibleGovAlerts via useEligibleGovAlerts.
   const [showAdvisoryAlerts, setShowAdvisoryAlerts] = useState(false);
-  // Per-device, localhost-only opt-in to reveal NWS test/exercise alerts (CAP
-  // status !== "Actual"). Off by default; persisted to localStorage. When on,
-  // the alerts fetches append `showTest=1` — but the server only honors it for
-  // local requests, so a remote client neither sees the toggle nor the data.
-  const [showTestAlerts, setShowTestAlerts] = useState(false);
   // Per-device opt-in to auto-select the forecast chart's metric tab from
   // active hazards (gov alerts / forecast). Off by default (LLD §7);
   // persisted to localStorage like showAdvisoryAlerts. Consumed by
@@ -2380,44 +2397,39 @@ export function AppContextProvider({ children }) {
     }, 500);
   }, [buildAdvancedSubtree]);
 
-  // Government weather alerts polling. Fires once when mapGeo lands
-  // and every GOV_ALERTS_INTERVAL afterwards (10 min — alerts don't
-  // change minute-to-minute and the server caches the upstream feeds
-  // for 5 min anyway, so a tighter cadence would only generate
-  // redundant requests). Failures silently keep the previous list so
-  // a transient network blip doesn't blank the banner.
-  //
-  // Unlike every other poller this one keeps running while the
-  // screensaver is up (only a hidden page stops it): it is how a sleeping
-  // kiosk learns of a warning at home and wakes (wake-for-warnings, below).
-  // Every 2 min (was 10) for the same reason — with the server's 60 s
-  // point cache a new warning reaches the screen within ~3 min. One small
-  // cached call; the radar, lightning and satellite pollers stay paused.
+  // Keep refreshing point warnings during sleep when they can wake the kiosk.
   const alertPollPaused = !documentVisible || (sleepStage > 0 && sleepWakeWarnings === "off");
   useEffect(() => {
     if (!mapGeo || alertPollPaused) return undefined;
-    const GOV_ALERTS_INTERVAL = 2 * 60 * 1000;
-    // Cancellation flag (same pattern as the AQI / pollen effects below):
-    // without it, a slow response keyed to the PREVIOUS position can
-    // resolve after this effect re-ran for a new position and overwrite
-    // the fresh alerts with the old location's — visible for up to a
-    // full poll interval after a map pan.
-    let cancelled = false;
-    // `showTest=1` is honored only for localhost requests (server-side
-    // req.isLocal); a remote client sending it gets it ignored.
+    const controller = new AbortController();
     const testParam = showTestAlerts ? "&showTest=1" : "";
-    const fetchAlerts = () => {
-      axios
-        .get(`/api/weather-alerts?lat=${mapGeo.latitude}&lon=${mapGeo.longitude}${testParam}`)
-        .then((res) => {
-          if (!cancelled) setGovAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
-        })
-        .catch(() => undefined);
+    const fetchAlerts = async () => {
+      let report;
+      try {
+        const response = await axios.get(
+          `/api/weather-alerts?lat=${mapGeo.latitude}&lon=${mapGeo.longitude}${testParam}`,
+          { signal: controller.signal, timeout: 45000 },
+        );
+        report = response.data;
+      } catch { /* Transport failure affects both sources. */ }
+      if (!controller.signal.aborted) setAlertReport((prev) => mergeReport(prev, alertKey, report));
     };
     fetchAlerts();
-    const interval = setInterval(fetchAlerts, GOV_ALERTS_INTERVAL);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [mapGeo, showTestAlerts, alertPollPaused]);
+    const timer = setInterval(fetchAlerts, 120000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [mapGeo, alertKey, showTestAlerts, alertPollPaused]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setAlertReport((prev) => {
+        if (!prev) return prev;
+        const now = Date.now();
+        const alerts = prev.alerts.filter((a) => !(Date.parse(a.expiresAt) <= now));
+        return alerts.length === prev.alerts.length ? prev : { ...prev, alerts };
+      });
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Wake for warnings: hold the kiosk awake while a qualifying warning
   // covers home. Re-checked every minute as well as on each poll, so the
@@ -2575,6 +2587,7 @@ export function AppContextProvider({ children }) {
     saveDefaultMapZoom,
     setCurrentMapZoom,
     setZoomToLevel,
+    setViewsOpen, applyRadarView,
     setRadarFrameTs,
     toggleWeatherAlerts,
     toggleStormTracks,
@@ -2654,6 +2667,7 @@ export function AppContextProvider({ children }) {
     saveDefaultMapZoom,
     setCurrentMapZoom,
     setZoomToLevel,
+    setViewsOpen, applyRadarView,
     setRadarFrameTs,
     toggleWeatherAlerts,
     toggleStormTracks,
@@ -2912,6 +2926,7 @@ export function AppContextProvider({ children }) {
 
   // Alerts: gov-alert list + banner UI state + nearby-alerts survey.
   const alertsSlice = useMemo(() => ({
+    alertFailure, viewsOpen, radarProduct,
     govAlerts,
     govAlertIdx,
     govAlertExpanded,
@@ -2935,6 +2950,7 @@ export function AppContextProvider({ children }) {
     showAlertRing,
     alertRadiusKm,
   }), [
+    alertFailure, viewsOpen, radarProduct,
     govAlerts,
     govAlertIdx,
     govAlertExpanded,

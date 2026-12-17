@@ -66,9 +66,10 @@ export default function useIemRadarFrames({ latitude, longitude, enabled, paused
 
   const fetchFrames = useCallback(async (lat, lon) => {
     const gen = genRef.current;
+    const params = { lat, lon };
+    if (siteOverrideRef.current) params.site = siteOverrideRef.current;
+    const query = JSON.stringify(params);
     try {
-      const params = { lat, lon };
-      if (siteOverrideRef.current) params.site = siteOverrideRef.current;
       const res = await axios.get("/api/radar/frames", { params });
       if (genRef.current !== gen) return;
       const { available, site, fallbackFrom, frames, mosaic, satellite } = res.data || {};
@@ -82,15 +83,18 @@ export default function useIemRadarFrames({ latitude, longitude, enabled, paused
         setState({ site: null, fallbackFrom: null, frames: [], mosaic: mosaicMeta, satellite: satelliteMeta, stale: false, loading: false, available: false });
         return;
       }
-      setState({
-        site: site || null,
-        fallbackFrom: fallbackFrom || null,
-        frames: Array.isArray(frames) ? frames : [],
-        mosaic: mosaicMeta,
-        satellite: satelliteMeta,
-        stale: false,
-        loading: false,
-        available: true,
+      // Keep a newer scan when the backup disappears and the primary
+      // has only older scans. Never carry scans into a new query.
+      const nextFrames = Array.isArray(frames) ? frames : [];
+      setState((prev) => {
+        if (prev.query === query && prev.frames.length &&
+          (!nextFrames.length || prev.frames.at(-1).epoch > nextFrames.at(-1).epoch)) {
+          return { ...prev, stale: true, loading: false, mosaic: mosaicMeta, satellite: satelliteMeta };
+        }
+        return {
+          query, site: site || null, fallbackFrom: fallbackFrom || null, frames: nextFrames,
+          mosaic: mosaicMeta, satellite: satelliteMeta, stale: false, loading: false, available: true,
+        };
       });
     } catch {
       if (genRef.current !== gen) return;
@@ -98,7 +102,10 @@ export default function useIemRadarFrames({ latitude, longitude, enabled, paused
       // failed refresh surfaces as visibly-aging radar rather than as a
       // frozen picture the user has no reason to distrust. The age
       // display does the rest on its own as the timestamps get older.
-      setState((prev) => ({ ...prev, stale: true, loading: false }));
+      setState((prev) => prev.query === query ? { ...prev, stale: true, loading: false } : {
+        query, site: null, fallbackFrom: null, frames: [], mosaic: null, satellite: null,
+        stale: true, loading: false, available: false,
+      });
     }
   }, []);
 

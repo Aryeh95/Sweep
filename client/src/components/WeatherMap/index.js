@@ -70,6 +70,7 @@ import {
   isUsableMapboxToken,
 } from "~/standalone/upstream";
 import RadarLegend from "./RadarLegend";
+import RadarViews from "./RadarViewsDialog";
 import RadarTimeline from "./RadarTimeline";
 import RadarFrameAge from "./RadarFrameAge";
 import useIemRadarFrames from "./useIemRadarFrames";
@@ -860,6 +861,7 @@ const WeatherMap = ({ zoom, dark }) => {
     // overlaid on the map + the full govAlerts list for the lookup.
     // Consumed by the `<AlertGeometryOverlay>` child inside the
     // MapContainer below.
+    alertFailure, viewsOpen,
     highlightedAlertId,
     govAlerts,
     // Nearby-alerts overlay (Phase 2): the radius survey layer + its
@@ -1096,9 +1098,11 @@ const WeatherMap = ({ zoom, dark }) => {
   // (built from Level II) stayed ~2 min old. The precipitation-type and
   // accumulation modes draw their own MRMS layers instead, so the
   // reflectivity mosaic is not wanted there.
+  const mosaicBackup = !iemSiteFrames.length && !radarVelocity && !radarCorrelation
+    && !radarPrecipType && !radarAccumulation;
   const mrmsMosaic = useReflMosaic({
     enabled: showRadar && !radarPrecipType && !radarAccumulation,
-    liveEnabled: layerVisibility(currentMapZoom).mosaic,
+    liveEnabled: mosaicBackup || layerVisibility(currentMapZoom).mosaic,
     paused: pollingPaused,
   });
   const mosaicFromMrms = mrmsMosaic.usable && mrmsMosaic.frames.length > 0;
@@ -1148,7 +1152,7 @@ const WeatherMap = ({ zoom, dark }) => {
   // unmounted while the crossfade still wants to draw it (a gap in the
   // band). The single-site layer additionally needs a resolved site and
   // at least one discovered frame before it has anything to show.
-  const iemVisible = layerVisibility(currentMapZoom);
+  const iemVisible = mosaicBackup ? { mosaic: true, site: false } : layerVisibility(currentMapZoom);
 
   // IEM tiles go through FilteredTileLayer whenever a pixel has to change:
   // the clear-air floor, or a palette other than the NWS one the tiles are
@@ -1421,7 +1425,8 @@ const WeatherMap = ({ zoom, dark }) => {
   // has not rendered yet paints nothing — in both cases the mosaic has to
   // hold its opacity rather than fade for a layer that will not replace it.
   const siteLayerDrawn = mountedSiteFrames.length > 0 || radialShown || currentLoopRadial;
-  const iemOpacity = layerOpacities(currentMapZoom, iemBaseOpacity, siteLayerDrawn);
+  const iemOpacity = mosaicBackup ? { mosaic: iemBaseOpacity, site: 0 }
+    : layerOpacities(currentMapZoom, iemBaseOpacity, siteLayerDrawn);
 
   // Which radars are offline, for the red chips in the site picker. Polled
   // only while the picker is shown.
@@ -1825,9 +1830,67 @@ const WeatherMap = ({ zoom, dark }) => {
   // ever gains numeric dBZ labels, re-derive the swatches from the N0Q
   // colour table instead of inheriting them.
   const legendShown = !hideRadarLegend;
+  const basemap = (
+    <TileLayer
+      attribution={__STANDALONE__ ? mapAttribution(appMapboxToken) : MAPBOX_ATTRIBUTION}
+      /* Three basemap paths, and the geometry differs between them.
+       *
+       * The kiosk fetches Mapbox through the server, which holds the
+       * key. The app ships no key — one baked into an APK is
+       * extractable, and Mapbox's URL restrictions do not apply to a
+       * WebView — so by default it goes direct to Esri's keyless
+       * Canvas tiles, and optionally direct to Mapbox when the user
+       * has pasted their own PUBLIC token in Settings.
+       *
+       * Esri's Canvas is a 256 px grid with no @2x variant, so the
+       * 512/-1 pair Mapbox needs must NOT be applied to it — that
+       * would render every tile at the wrong scale and offset, the
+       * same trap the IEM layers documented. Mapbox's style endpoint
+       * serves 512 px tiles whether it is reached through the proxy
+       * or directly, so the app on a token uses the kiosk's geometry. */
+      url={__STANDALONE__
+        ? mapTileUrl(dark, {
+          token: appMapboxToken,
+          style: dark ? darkModeStyle : lightModeStyle,
+        })
+        : `/api/tiles/${dark ? darkModeStyle : lightModeStyle}/{z}/{x}/{y}`}
+      tileSize={appBasemapIsEsri ? 256 : 512}
+      zoomOffset={appBasemapIsEsri ? 0 : -1}
+      maxZoom={18}
+      /* Esri serves a "Map data not yet available" placeholder above
+       * z16; upscale from z16 instead of requesting it. Mapbox has
+       * real detail past it, so the cap must not apply there. */
+      maxNativeZoom={__STANDALONE__ ? mapMaxNativeZoom(appMapboxToken) : undefined}
+      /* `keepBuffer: 2` (Leaflet default, was 4 in v2.15.4) —
+       * the wider buffer made zoom-out seamless on desktop but
+       * doubled the resident tile count, which combined with
+       * the 512px @2x tiles to balloon Safari iPad's tile-cache
+       * memory at high zoom (the freeze trigger in May 2026
+       * reports). 2 trades a brief white flash on rapid zoom-
+       * out for ~half the memory footprint — acceptable since
+       * the Mapbox tile proxy caches server-side and re-fetches
+       * are essentially free. */
+      keepBuffer={2}
+      /* `updateWhenIdle: true` defers tile re-rendering until
+       * the user finishes panning / zooming. Safari iOS's
+       * default redraw-on-every-move was the dominant cost
+       * during a sustained pan at z=14+: every touchmove
+       * fired tile checks, transforms, and decode. Idle-mode
+       * defers all that until the gesture ends. Lower CPU
+       * on Pi kiosk too. */
+      updateWhenIdle={true}
+    />
+  );
 
   return (
     <div className={`${styles.mapWrapper} ${timelineShown ? styles.withTimeline : ""} ${legendShown ? styles.withLegend : ""}`}>
+      {viewsOpen && !EMBED.on && (
+        <RadarViews site={iemSite} frames={iemSiteFrames} center={viewCenter || pinPoint || { lat: latitude, lon: longitude }}
+          pin={pinPoint} paused={pollingPaused} base={basemap} />
+      )}
+      {alertFailure && !EMBED.on && (
+        <div className={styles.alertFailure} role="status">{t("views.failed", { source: alertFailure })}</div>
+      )}
       <MapContainer
         center={[latitude, longitude]}
         zoom={zoom}
@@ -1917,55 +1980,7 @@ const WeatherMap = ({ zoom, dark }) => {
          * RainViewer attribution stays visible in every state —
          * including the mobile mini-card. */}
         <AttributionControl position="bottomright" />
-        <TileLayer
-          attribution={__STANDALONE__ ? mapAttribution(appMapboxToken) : MAPBOX_ATTRIBUTION}
-          /* Three basemap paths, and the geometry differs between them.
-           *
-           * The kiosk fetches Mapbox through the server, which holds the
-           * key. The app ships no key — one baked into an APK is
-           * extractable, and Mapbox's URL restrictions do not apply to a
-           * WebView — so by default it goes direct to Esri's keyless
-           * Canvas tiles, and optionally direct to Mapbox when the user
-           * has pasted their own PUBLIC token in Settings.
-           *
-           * Esri's Canvas is a 256 px grid with no @2x variant, so the
-           * 512/-1 pair Mapbox needs must NOT be applied to it — that
-           * would render every tile at the wrong scale and offset, the
-           * same trap the IEM layers documented. Mapbox's style endpoint
-           * serves 512 px tiles whether it is reached through the proxy
-           * or directly, so the app on a token uses the kiosk's geometry. */
-          url={__STANDALONE__
-            ? mapTileUrl(dark, {
-              token: appMapboxToken,
-              style: dark ? darkModeStyle : lightModeStyle,
-            })
-            : `/api/tiles/${dark ? darkModeStyle : lightModeStyle}/{z}/{x}/{y}`}
-          tileSize={appBasemapIsEsri ? 256 : 512}
-          zoomOffset={appBasemapIsEsri ? 0 : -1}
-          maxZoom={18}
-          /* Esri serves a "Map data not yet available" placeholder above
-           * z16; upscale from z16 instead of requesting it. Mapbox has
-           * real detail past it, so the cap must not apply there. */
-          maxNativeZoom={__STANDALONE__ ? mapMaxNativeZoom(appMapboxToken) : undefined}
-          /* `keepBuffer: 2` (Leaflet default, was 4 in v2.15.4) —
-           * the wider buffer made zoom-out seamless on desktop but
-           * doubled the resident tile count, which combined with
-           * the 512px @2x tiles to balloon Safari iPad's tile-cache
-           * memory at high zoom (the freeze trigger in May 2026
-           * reports). 2 trades a brief white flash on rapid zoom-
-           * out for ~half the memory footprint — acceptable since
-           * the Mapbox tile proxy caches server-side and re-fetches
-           * are essentially free. */
-          keepBuffer={2}
-          /* `updateWhenIdle: true` defers tile re-rendering until
-           * the user finishes panning / zooming. Safari iOS's
-           * default redraw-on-every-move was the dominant cost
-           * during a sustained pan at z=14+: every touchmove
-           * fired tile checks, transforms, and decode. Idle-mode
-           * defers all that until the gesture ends. Lower CPU
-           * on Pi kiosk too. */
-          updateWhenIdle={true}
-        />
+        {basemap}
         {/* ── Layer 0: GOES-East satellite (optional) ────────────
           * Cloud deck under the radar. Sits in the tile pane with the
           * basemap and the radar tiles, so its place in the stack is

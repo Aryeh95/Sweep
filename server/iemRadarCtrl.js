@@ -313,31 +313,63 @@ function isFailoverActive(primarySite) {
  * @param {Number|null} [opts.lon]
  * @param {Array<Object>} [opts.candidates]
  * @param {Function} [opts.statusLoader]
- * @param {Number} [opts.nowMs]
+ * @param {Function} [opts.validate] Returns usable data or null.
+ * @param {boolean} [opts.publish] Record only verified frame sources.
  * @returns {Promise<{site: String, name: String|null, fallbackFrom: String|null}>}
  */
-async function resolveFailover(primarySite, { lat, lon, candidates = [], statusLoader = fetchRadarStatus, nowMs = Date.now() } = {}) {
-  if (!primarySite) return { site: primarySite, name: null, fallbackFrom: null };
-  let statusPayload = null;
-  try {
-    statusPayload = await statusLoader();
-  } catch {
-    statusPayload = null;
+async function resolveFailover(primarySite, {
+  lat, lon, candidates = [], statusLoader = fetchRadarStatus, validate, publish = false,
+} = {}) {
+  const primary = { site: primarySite, name: null, fallbackFrom: null };
+  if (!primarySite) return primary;
+  const status = await Promise.resolve().then(statusLoader).catch(() => null);
+  const point = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+  const ranked = rankFallbackCandidates(primarySite, point, candidates);
+  const active = activeFailovers.get(primarySite);
+  for (const candidate of ranked) {
+    if (!pickOnlineFallback(primarySite, [candidate], status)) continue;
+    // Site lookups can only report a previously validated frame source.
+    if (!validate && (active?.site !== candidate.site || active.until <= Date.now())) continue;
+    let data;
+    if (validate) {
+      try { data = await validate(candidate.site); } catch { continue; }
+      if (!data) continue;
+    }
+    if (publish) activeFailovers.set(primarySite, {
+      site: candidate.site, until: data.frames[data.frames.length - 1].epoch + STALE_AFTER_MS,
+    });
+    return { site: candidate.site, name: candidate.name, fallbackFrom: primarySite, data };
   }
-  const refPoint = (Number.isFinite(lat) && Number.isFinite(lon)) ? { lat, lon } : null;
-  const ranked = rankFallbackCandidates(primarySite, refPoint, candidates);
-  const fallback = pickOnlineFallback(primarySite, ranked, statusPayload);
-  if (fallback) {
-    activeFailovers.set(primarySite, { site: fallback.site, since: nowMs });
-    return { site: fallback.site, name: fallback.name || null, fallbackFrom: primarySite };
-  }
-  activeFailovers.delete(primarySite);
-  return { site: primarySite, name: null, fallbackFrom: null };
+  if (publish || status?.sites?.[primarySite]?.state === "online") activeFailovers.delete(primarySite);
+  return primary;
 }
 
-/**
- * Clear all module caches and active failover state (for tests).
- */
+/** Prefer the primary, skipping its request only while a backup still validates. */
+async function loadWithFallback(primarySite, options, load, usable, publish = false) {
+  const backup = () => resolveFailover(primarySite, {
+    ...options, publish,
+    validate: async (site) => {
+      const value = await load(site);
+      return usable(value) ? value : null;
+    },
+  });
+  const active = isFailoverActive(primarySite);
+  if (active) {
+    const result = await backup();
+    if (result.data) return result;
+  }
+  let data;
+  let failure;
+  try { data = await load(primarySite); } catch (err) { failure = err; }
+  if (!active && (failure || !usable(data))) {
+    const result = await backup();
+    if (result.data) return result;
+  }
+  if (failure) throw failure;
+  return { site: primarySite, data, fallbackFrom: null };
+}
+
+/** Reset the radar caches for tests. */
 function clearRadarCaches() {
   siteCache.clear();
   framesCache.clear();
@@ -710,40 +742,18 @@ async function getRadarFrames(req, res) {
     }
   }
 
-  let activeSite = primarySite;
   try {
-    if (activeFailovers.has(primarySite)) {
-      const fo = await resolveFailover(primarySite, { lat, lon, candidates: resolvedCandidates });
-      activeSite = fo.site;
-      const [payload, mosaic, satellite] = await Promise.all([
-        fetchFrames(activeSite, product, count), fetchMosaicMeta(), fetchSatelliteMeta(),
-      ]);
-      return res.status(200).json({ available: true, ...payload, fallbackFrom: fo.fallbackFrom, mosaic, satellite }).end();
-    }
-
-    // The mosaic and satellite times ride along with every frame list so
-    // the client's single 60 s poll refreshes every layer's age.
-    const [payload, mosaic, satellite] = await Promise.all([
-      fetchFrames(primarySite, product, count), fetchMosaicMeta(), fetchSatelliteMeta(),
+    const [result, mosaic, satellite] = await Promise.all([
+      loadWithFallback(primarySite, { lat, lon, candidates: resolvedCandidates },
+        (site) => fetchFrames(site, product, count), (value) => !framesAreStale(value?.frames), true),
+      fetchMosaicMeta(), fetchSatelliteMeta(),
     ]);
-    if (framesAreStale(payload.frames)) {
-      const fo = await resolveFailover(primarySite, { lat, lon, candidates: resolvedCandidates });
-      if (fo.fallbackFrom && fo.site !== primarySite) {
-        activeSite = fo.site;
-        try {
-          const fbPayload = await fetchFrames(fo.site, product, count);
-          if (fbPayload.frames.length > 0 || payload.frames.length === 0) {
-            return res.status(200).json({ available: true, ...fbPayload, fallbackFrom: primarySite, mosaic, satellite }).end();
-          }
-        } catch {
-          // Fall through to returning primary payload when fallback fetch fails.
-        }
-      }
-    }
-    return res.status(200).json({ available: true, ...payload, fallbackFrom: null, mosaic, satellite }).end();
+    return res.status(200).json({
+      available: true, ...result.data, fallbackFrom: result.fallbackFrom, mosaic, satellite,
+    }).end();
   } catch (err) {
     const status = err?.response?.status || 500;
-    recordServiceCall(SERVICE_NAME, status, `frame list failed for ${activeSite}`);
+    recordServiceCall(SERVICE_NAME, status, `frame list failed for ${primarySite}`);
     // 503 rather than 500: this is an upstream availability problem and
     // the client's correct response is to keep showing the last good
     // frame list flagged stale, not to treat the app as broken.
@@ -765,6 +775,7 @@ module.exports = {
   rankFallbackCandidates,
   pickOnlineFallback,
   isFailoverActive,
+  loadWithFallback,
   resolveFailover,
   clearRadarCaches,
   resolveRadarSite,
