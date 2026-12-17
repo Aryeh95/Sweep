@@ -8,7 +8,22 @@ import { NEXRAD_SITES, distanceKm } from "./radarSites";
 import { defaults, cleanView, readViews, STORAGE, historicalFrame } from "./radarViews";
 import useRadarRadial from "./useRadarRadial";
 import useRadarRadialLoop from "./useRadarRadialLoop";
+import { InlineIcon } from "@iconify/react";
+import rain from "@iconify/icons-carbon/rain";
+import storm from "@iconify/icons-carbon/thunderstorm";
+import rotation from "@iconify/icons-carbon/tornado";
+import winter from "@iconify/icons-carbon/snow";
+import satellite from "@iconify/icons-carbon/satellite";
+import closeIcon from "@iconify/icons-carbon/close";
+import backIcon from "@iconify/icons-carbon/arrow-left";
+import splitIcon from "@iconify/icons-carbon/arrows-horizontal";
+import bookmarkIcon from "@iconify/icons-carbon/bookmark";
+import deleteIcon from "@iconify/icons-carbon/trash-can";
+import radarIcon from "@iconify/icons-carbon/radar";
+import layersIcon from "@iconify/icons-carbon/layers";
 import styles from "./views.css";
+
+const presetIcons = { rain, storm, rotation, winter, satellite };
 
 // Clip in image pixels. Leaflet positions overlays independently of the viewport.
 function SplitImage({ frame, split, left }) {
@@ -94,7 +109,7 @@ function Comparison({ site, frames, center, zoom, paused, base, pin, mode }) {
               if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
               const box = e.currentTarget.parentElement.parentElement.getBoundingClientRect();
               setSplit(Math.max(3, Math.min(97, Math.round((e.clientX - box.left) / box.width * 100))));
-            }}>↔</button>
+            }}><InlineIcon icon={splitIcon} /></button>
         </div>
       </div>
     </>
@@ -164,21 +179,27 @@ export default function RadarViews(props) {
     <dialog ref={dialog} className={mode ? styles.compare : styles.panel} aria-label={t("views.title")}
       onCancel={() => setViewsOpen(false)}>
       <header>
-        {mode ? <button type="button" onClick={() => setMode("")}>{t("views.back")}</button> : <strong>{t("views.title")}</strong>}
-        <button type="button" aria-label={t("views.close")} onClick={() => setViewsOpen(false)}>✕</button>
+        {mode ? <button type="button" onClick={() => setMode("")}><InlineIcon icon={backIcon} />{t("views.back")}</button> : (
+          <strong><InlineIcon icon={layersIcon} />{t("views.title")}</strong>
+        )}
+        <button type="button" aria-label={t("views.close")} onClick={() => setViewsOpen(false)}><InlineIcon icon={closeIcon} /></button>
       </header>
       {!mode && <>
         <div className={styles.grid}>
           {Object.entries(defaults).map(([key, view]) =>
-            <button type="button" key={key} onClick={() => applyRadarView(view)}>{t("views." + key)}</button>)}
+            <button type="button" key={key} onClick={() => applyRadarView(view)}
+              aria-pressed={Object.entries(view).every(([field, value]) =>
+                field === "zoom" ? currentMapZoom === value : layers[field] === value)}>
+              <InlineIcon icon={presetIcons[key]} />{t("views." + key)}
+            </button>)}
         </div>
         <h3>{t("views.saved")}</h3>
         {saved.map((v) => (
           <div key={v.name} className={styles.row}>
-            <button type="button" onClick={() => applyRadarView(v)}>{v.name}</button>
-            <button type="button" aria-label={t(armed === v ? "views.confirm" : "views.remove") + " " + v.name}
+            <button type="button" onClick={() => applyRadarView(v)}><InlineIcon icon={bookmarkIcon} />{v.name}</button>
+            <button type="button" className={armed === v ? styles.armed : styles.remove} aria-label={t(armed === v ? "views.confirm" : "views.remove") + " " + v.name}
               onClick={() => armed === v ? persist(saved.filter((item) => item !== v)) : setArmed(v)}>
-              {t(armed === v ? "views.confirm" : "views.remove")}
+              {armed === v ? t("views.confirm") : <InlineIcon icon={deleteIcon} />}
             </button>
           </div>
         ))}
@@ -201,7 +222,8 @@ export default function RadarViews(props) {
           {!mode && neighbors.length > 0 && (
             <div className={styles.stations}>
               {neighbors.map((s) => <button type="button" key={s.id} onClick={() => setMode("site-" + s.id.slice(-3))}>
-                {site} / {s.id} · {s.name}
+                <InlineIcon icon={radarIcon} />
+                <span>{site} / {s.id}</span>{s.name}
               </button>)}
             </div>
           )}
@@ -210,7 +232,7 @@ export default function RadarViews(props) {
       {homeWarnings(layers.govAlerts, Date.now()).map((a) => (
         <div key={a.id || a.eventType} className={styles.warning} role="alert">{t("nowcast.warningHereNoEnd", { event: a.eventType || a.title_en })}</div>
       ))}
-      {layers.alertFailure && <div role="status">{t("views.failed", { source: layers.alertFailure })}</div>}
+      {layers.alertFailure && <div className={styles.status} role="status">{t("views.failed", { source: layers.alertFailure })}</div>}
       {mode && site && <Comparison key={site + mode} {...props} mode={mode} zoom={currentMapZoom} />}
     </dialog>
   );
