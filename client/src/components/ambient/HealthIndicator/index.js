@@ -14,6 +14,14 @@ import styles from "./styles.css";
 // within 2 min is still well inside "at a glance" territory.
 const POLL_INTERVAL_MS = 2 * 60 * 1000;
 
+// While something is wrong the chip re-checks every 30 s instead, so a
+// recovered upstream clears from the panel by itself within half a
+// minute — a kiosk report (2026-12-23) had a cleared IEM outage stay on
+// "Services · Critical" until the page was refreshed by hand. Opening
+// the popover also checks at once. Only the unhealthy state pays the
+// faster cadence; a green kiosk keeps the 2-min one above.
+const ISSUE_POLL_INTERVAL_MS = 30 * 1000;
+
 // Colour map for the dot. Matches the existing severity vocabulary
 // from `~/ui/severity` but kept inline because health uses a
 // 3-tier vocabulary (green/yellow/red) while severity is 5-tier
@@ -76,15 +84,18 @@ const HealthIndicator = ({ chip = false }) => {
   const [open, setOpen] = useState(false);
   const popoverRef = useRef(null);
   const dotRef = useRef(null);
+  // The running poller's "check now" — lets opening the popover refresh
+  // without waiting for the next tick. Null while polling is paused.
+  const checkNowRef = useRef(null);
 
   useEffect(() => {
     if (pollingPaused) return undefined;
     let cancelled = false;
     const fetchHealth = () => {
-      axios
+      return axios
         .get("/api/health", { validateStatus: () => true, timeout: 8000 })
         .then((r) => {
-          if (cancelled) return;
+          if (cancelled) return false;
           if (r.status === 200 && r.data && r.data.status) {
             setHealth({
               status: r.data.status,
@@ -95,21 +106,22 @@ const HealthIndicator = ({ chip = false }) => {
               lastChecked: r.data.lastChecked || new Date().toISOString(),
               fetchError: false,
             });
-          } else {
-            // Server reachable but returned an unexpected payload —
-            // treat as yellow so the dot communicates "something off"
-            // without crying wolf about a full outage.
-            setHealth({
-              status: "yellow",
-              issues: [{ service: "/api/health", status: r.status, comment: "unexpected payload", critical: false }],
-              providerStatus: null,
-              lastChecked: new Date().toISOString(),
-              fetchError: false,
-            });
+            return r.data.status === "green";
           }
+          // Server reachable but returned an unexpected payload —
+          // treat as yellow so the dot communicates "something off"
+          // without crying wolf about a full outage.
+          setHealth({
+            status: "yellow",
+            issues: [{ service: "/api/health", status: r.status, comment: "unexpected payload", critical: false }],
+            providerStatus: null,
+            lastChecked: new Date().toISOString(),
+            fetchError: false,
+          });
+          return false;
         })
         .catch(() => {
-          if (cancelled) return;
+          if (cancelled) return false;
           // Network failure — couldn't reach the server at all.
           // Treat as red since none of the server-backed data can
           // refresh either.
@@ -120,17 +132,40 @@ const HealthIndicator = ({ chip = false }) => {
             lastChecked: new Date().toISOString(),
             fetchError: true,
           });
+          return false;
         });
     };
 
-    fetchHealth();
-    const id = setInterval(fetchHealth, POLL_INTERVAL_MS);
+    // A self-rescheduling timeout rather than setInterval: the next
+    // delay depends on the verdict just received (see
+    // ISSUE_POLL_INTERVAL_MS). An in-flight check is never doubled up.
+    let timer = null;
+    let inFlight = false;
+    const run = () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      clearTimeout(timer);
+      fetchHealth().then((healthy) => {
+        inFlight = false;
+        if (cancelled) return;
+        timer = setTimeout(run, healthy ? POLL_INTERVAL_MS : ISSUE_POLL_INTERVAL_MS);
+      });
+    };
+    checkNowRef.current = run;
+    run();
     return () => {
       cancelled = true;
-      clearInterval(id);
+      clearTimeout(timer);
+      checkNowRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` is stable across renders for our use, and re-creating the interval on locale change isn't worth the churn
   }, [pollingPaused]);
+
+  // Opening the popover re-checks at once, so it never lists an issue
+  // that cleared since the last tick.
+  useEffect(() => {
+    if (open && checkNowRef.current) checkNowRef.current();
+  }, [open]);
 
   // Dismiss popover on click outside.
   useEffect(() => {

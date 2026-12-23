@@ -2051,6 +2051,15 @@ never after the listing alone, or listing successes would keep resetting
 a real download failure's count below MIN_CONSECUTIVE_FAILURES). Any new
 catch-only reporter needs the same.
 
+Failure comments carry the reason (2026-12-23): `describeFailure(err)` in
+`serviceStatus.js` gives `HTTP 503` when the upstream answered, else
+`no response: timed out (ECONNABORTED)` / DNS / refused. The recorded
+status stays 500 for a no-response failure, so "HTTP 500" on the panel
+does NOT mean the upstream returned 500 — read the comment. Kiosk report
+that motivated it: IEM answered 200 from elsewhere throughout. The
+HealthIndicator polls every 30 s while not green (2 min when green) and
+on popover open, so a recovery clears without a page refresh.
+
 ### S3 fetches retry; clean finds late classifications; nowcast hold cap (2026-11-15)
 
 Kiosk photo 23:19 Z: legend "Dual-pol clean · unavailable", map chip "LWX

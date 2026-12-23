@@ -46,3 +46,15 @@ test("a healthy or never-called service records nothing (no log line per poll)",
   assert.equal(recordServiceRecovery("test-svc-never", "x", "y"), false);
   assert.equal(getServiceStatus()["test-svc-never"], undefined);
 });
+
+test("describeFailure says whether the upstream answered", () => {
+  const { describeFailure } = require("../server/serviceStatus");
+  assert.equal(describeFailure({ response: { status: 503 } }), "HTTP 503");
+  assert.equal(describeFailure({ code: "ECONNABORTED", message: "timeout of 10000ms exceeded" }),
+    "no response: timed out (ECONNABORTED)");
+  assert.equal(describeFailure({ code: "ENOTFOUND" }), "no response: DNS lookup failed (ENOTFOUND)");
+  assert.equal(describeFailure({ code: "EWEIRD" }), "no response: EWEIRD");
+  assert.equal(describeFailure(new TypeError("x is not a function")), "x is not a function");
+  assert.equal(describeFailure(undefined), "unknown error");
+  assert.ok(describeFailure(new Error("a".repeat(300))).length <= 120);
+});

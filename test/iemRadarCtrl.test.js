@@ -401,3 +401,25 @@ test("nowcast validation rejects a stale alternate without publishing frame fail
   assert.equal(result.site, "LWX");
   assert.equal(iem.isFailoverActive("LWX"), false);
 });
+
+test("a frame-list failure records the reason on the health panel", async () => {
+  const origGet = axios.get;
+  const { getServiceStatus } = require("../server/serviceStatus");
+  const timeout = () => Object.assign(new Error("timeout of 10000ms exceeded"), { code: "ECONNABORTED" });
+  axios.get = async () => { throw timeout(); };
+  const log = console.log;
+  const warn = console.warn;
+  console.log = () => {};
+  console.warn = () => {};
+  try {
+    const res = makeRes();
+    await iem.getRadarFrames({ query: { site: "LWX" } }, res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(getServiceStatus()["IEM (radar)"].comment,
+      "frame list failed for LWX: no response: timed out (ECONNABORTED)");
+  } finally {
+    axios.get = origGet;
+    console.log = log;
+    console.warn = warn;
+  }
+});

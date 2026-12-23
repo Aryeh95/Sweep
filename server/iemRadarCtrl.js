@@ -33,7 +33,7 @@
 // which keeps CORS out of the picture and gives us one place to cache.
 
 const axios = require("axios");
-const { recordServiceCall } = require("./serviceStatus");
+const { recordServiceCall, describeFailure } = require("./serviceStatus");
 const { getSettingsData } = require("./settingsCtrl");
 const { increment } = require("./requestCounter");
 const { BoundedMap } = require("./boundedCache");
@@ -459,7 +459,7 @@ async function resolveRadarSite(lat, lon) {
   } catch (err) {
     // Non-fatal — fall through to NWS. Recorded so the health panel
     // can still see that IEM was tried and failed.
-    recordServiceCall(SERVICE_NAME, err?.response?.status || 500, "IEM radar list failed");
+    recordServiceCall(SERVICE_NAME, err?.response?.status || 500, `IEM radar list failed: ${describeFailure(err)}`);
   }
 
   // --- Fallback: NWS point metadata ---------------------------------
@@ -753,7 +753,7 @@ async function getRadarFrames(req, res) {
     }).end();
   } catch (err) {
     const status = err?.response?.status || 500;
-    recordServiceCall(SERVICE_NAME, status, `frame list failed for ${primarySite}`);
+    recordServiceCall(SERVICE_NAME, status, `frame list failed for ${primarySite}: ${describeFailure(err)}`);
     // 503 rather than 500: this is an upstream availability problem and
     // the client's correct response is to keep showing the last good
     // frame list flagged stale, not to treat the app as broken.

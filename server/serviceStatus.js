@@ -82,6 +82,42 @@ function recordServiceRecovery(service, failurePrefix, comment) {
   return true;
 }
 
+// Network error codes worth naming on the health panel, in words a
+// person can act on. Anything else falls back to its code or message.
+const NETWORK_REASONS = {
+  ECONNABORTED: "timed out",
+  ETIMEDOUT: "timed out",
+  ECONNRESET: "connection reset",
+  ECONNREFUSED: "connection refused",
+  ENOTFOUND: "DNS lookup failed",
+  EAI_AGAIN: "DNS lookup failed (temporary)",
+  ENETUNREACH: "network unreachable",
+  EHOSTUNREACH: "host unreachable",
+  ERR_NETWORK: "network error",
+  ERR_CANCELED: "request cancelled",
+};
+
+/**
+ * Short, human-readable reason for a failed upstream call, for a
+ * health comment. A recorded "HTTP 500" alone used to be all the panel
+ * showed for a request that never got a response at all (kiosk report
+ * 2026-12-23: "IEM (radar) · HTTP 500 · frame list failed for LWX"
+ * while IEM answered normally from elsewhere), so the reason now says
+ * whether the upstream answered with an error or did not answer.
+ *
+ * @param {*} err thrown value (axios error, Error, anything)
+ * @returns {String} e.g. "HTTP 503", "no response: timed out (ETIMEDOUT)"
+ */
+function describeFailure(err) {
+  const status = err?.response?.status;
+  if (status) return `HTTP ${status}`;
+  const code = typeof err?.code === "string" ? err.code : null;
+  if (code && NETWORK_REASONS[code]) return `no response: ${NETWORK_REASONS[code]} (${code})`;
+  if (code) return `no response: ${code}`;
+  const message = String(err?.message || err || "unknown error").replace(/\s+/g, " ").trim();
+  return message.length > 120 ? `${message.slice(0, 117)}...` : message;
+}
+
 /**
  * Returns the current service status map
  *
@@ -91,4 +127,6 @@ function getServiceStatus() {
   return serviceStatus;
 }
 
-module.exports = { registerService, recordServiceCall, recordServiceRecovery, getServiceStatus };
+module.exports = {
+  registerService, recordServiceCall, recordServiceRecovery, getServiceStatus, describeFailure,
+};

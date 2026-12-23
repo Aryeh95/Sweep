@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-23, kiosk report: "IEM (radar) · HTTP 500 · frame list failed for LWX")
+- **IEM health entries now say why the request failed.** The recorded "HTTP 500" meant the request got no response at all (timeout, DNS, refused connection), not that IEM returned an error. IEM was answering normally at the time. The frame-list and radar-list comments now carry the reason, e.g. `frame list failed for LWX: no response: timed out (ECONNABORTED)` or `…: HTTP 503`, through a shared `describeFailure(err)` in `server/serviceStatus.js`.
+- **The health chip clears by itself once the problem goes away.** It used to re-check every 2 min only, so a recovered upstream could stay on "Services · Critical" until the page was refreshed. It now re-checks every 30 s while anything is wrong (still 2 min when all is well), and opening the popover checks immediately.
+
 ### Added (2026-11-26)
 - **Automatic offline-radar failover.** When the nearest WSR-88D radar (or a manually pinned radar via `radarSite` / `?site=`) stops updating (no recent scans past 15 min) and NWS `/radar/stations` confirms it is offline, `/api/radar/frames`, `/api/radar/site`, `/api/radar/nowcast` (and the Home Assistant `/summary` bridge) automatically fail over to the nearest online WSR-88D within 250 km without modifying saved settings. Healthy radars incur zero extra status fetches; active failovers re-check NWS status every 5 minutes and snap back automatically once the primary radar recovers. The map age chip and nowcast card surface the fallback (`DOX (LWX offline)`), and the site picker highlights the served radar while keeping the offline pin marked. App 2.13.28 (versionCode 45).
 
