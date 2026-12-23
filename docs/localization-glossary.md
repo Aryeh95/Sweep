@@ -4,7 +4,7 @@
      Regenerate with: node tools/gen-localization-glossary.js
      Validation marks (☑) in the first column ARE preserved across runs. -->
 
-**Generated** by `tools/gen-localization-glossary.js` on 2026-11-26. Re-run it after
+**Generated** by `tools/gen-localization-glossary.js` on 2026-12-23. Re-run it after
 touching a locale file or an inline `lbl()` string — every row below is derived, so a
 hand edit will be overwritten. The one exception is the **Validé** column: it is human
 review state and the generator carries existing `☑` marks forward, matching on the key
@@ -16,7 +16,7 @@ Replace `☐` with `☑` when a native speaker has confirmed the FR and ES wordi
 
 | Source | Rows | Notes |
 |---|---|---|
-| `client/src/i18n/locales/{en,fr,es}.json` | 608 translated + 28 identical | Every kiosk-visible surface. 636 leaf keys total. |
+| `client/src/i18n/locales/{en,fr,es}.json` | 635 translated + 28 identical | Every kiosk-visible surface. 663 leaf keys total. |
 | `client/src/components/ambient/SettingsPanel/index.js` | 130 (+7 non-literal, not listed) | Settings overlay — the user-facing configuration surface. |
 | `client/src/components/ambient/DebugPanel/index.js` | 70 | Debug overlay — localhost-only, reached from a desktop browser or an SSH tunnel. |
 
@@ -347,6 +347,7 @@ reported here as a gap table, so an empty check means the three files are aligne
 
 | Validé | EN | FR | ES | Clé |
 |--------|----|----|-----|-----|
+| ☐ | Tap again | Confirmer | Toca de nuevo | `favorites.confirm` |
 | ☐ | Done | Terminé | Hecho | `favorites.done` |
 | ☐ | Edit | Modifier | Modificar | `favorites.edit` |
 | ☐ | Open a place on the map, tap its name, then “Pin this place”. | Ouvrez un lieu sur la carte, touchez son nom, puis « Épingler ce lieu ». | Abra un lugar en el mapa, toque su nombre y luego «Anclar este lugar». | `favorites.empty` |
@@ -732,6 +733,37 @@ reported here as a gap table, so an empty check means the three files are aligne
 | ☐ | Update | Mettre à jour | Actualizar | `update.update` |
 | ☐ | Updating... | Mise à jour... | Actualizando... | `update.updating` |
 | ☐ | WHAT'S NEW | NOUVEAUTÉS | NOVEDADES | `update.whatsNew` |
+
+## views (`views.*`)
+
+| Validé | EN | FR | ES | Clé |
+|--------|----|----|-----|-----|
+| ☐ | Reflectivity | Réflectivité | Reflectividad | `views.N0B` |
+| ☐ | Correlation | Corrélation | Correlación | `views.N0C` |
+| ☐ | Velocity | Vitesse | Velocidad | `views.N0G` |
+| ☐ | Views | Vues | Vistas | `views.back` |
+| ☐ | Close | Fermer | Cerrar | `views.close` |
+| ☐ | Compare reflectivity with | Comparer la réflectivité avec | Comparar reflectividad con | `views.compare` |
+| ☐ | Tap again | Confirmer | Toca de nuevo | `views.confirm` |
+| ☐ | That name is already in use | Ce nom existe déjà | Ese nombre ya existe | `views.duplicate` |
+| ☐ | {{source}} alert updates unavailable | Alertes {{source}} non actualisées | Alertas de {{source}} sin actualizar | `views.failed` |
+| ☐ | 30 min earlier | 30 min avant | Hace 30 min | `views.history` |
+| ☐ | Check the view name and settings | Vérifiez le nom et les réglages | Revisa el nombre y los ajustes | `views.invalid` |
+| ☐ | Loading scan… | Chargement… | Cargando… | `views.loading` |
+| ☐ | Scan unavailable | Données indisponibles | Sin datos | `views.missing` |
+| ☐ | View name | Nom de la vue | Nombre de vista | `views.name` |
+| ☐ | Rain | Pluie | Lluvia | `views.rain` |
+| ☐ | Delete | Supprimer | Eliminar | `views.remove` |
+| ☐ | Rotation | Rotation | Rotación | `views.rotation` |
+| ☐ | Satellite | Satellite | Satélite | `views.satellite` |
+| ☐ | Save current | Enregistrer | Guardar actual | `views.save` |
+| ☐ | On this device | Sur cet appareil | En este dispositivo | `views.saved` |
+| ☐ | Comparison divider | Séparateur de comparaison | Divisor de comparación | `views.split` |
+| ☐ | Stale | Périmé | Desactualizado | `views.stale` |
+| ☐ | Could not save on this device | Enregistrement impossible | No se pudo guardar | `views.storage` |
+| ☐ | Storm | Orage | Tormenta | `views.storm` |
+| ☐ | Radar views | Vues radar | Vistas de radar | `views.title` |
+| ☐ | Winter | Hiver | Invierno | `views.winter` |
 
 ## Weather codes + current conditions (`weather.*`)
 
