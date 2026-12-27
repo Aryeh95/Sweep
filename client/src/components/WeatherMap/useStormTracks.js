@@ -46,6 +46,7 @@ export default function useStormTracks({ site, enabled, paused = false }) {
           if (genRef.current !== gen) return;
           const { cells, mesos, scanTime, hail } = res.data || {};
           setState({
+            site,
             cells: Array.isArray(cells) ? cells : [],
             mesos: Array.isArray(mesos) ? mesos : [],
             scanTime: scanTime || null,
@@ -69,5 +70,8 @@ export default function useStormTracks({ site, enabled, paused = false }) {
     };
   }, [site, enabled, paused]);
 
-  return state;
+  // A new radar must not show cells from the last site during handoff.
+  return state.site && state.site !== site
+    ? { cells: [], mesos: [], scanTime: null, hail: null, stale: false }
+    : state;
 }

@@ -13,12 +13,21 @@ final class CarStatus {
     boolean following;
     boolean hasFix;
     String source;
+    boolean stale;
+    boolean regional;
+    boolean compact;
+    String secondary = "";
+    String overlayDelay = "";
     int ageMin = -1;
 
     /** Apply a status report from CarBridge.js. */
     void update(String json) {
         try {
             JSONObject o = new JSONObject(json);
+            stale = o.optBoolean("stale");
+            regional = o.optBoolean("regional");
+            overlayDelay = o.optString("overlayDelay", "");
+            secondary = o.optString("secondary", "");
             following = o.optBoolean("following");
             hasFix = o.optBoolean("hasFix");
             source = o.isNull("source") ? null : o.optString("source");
@@ -37,14 +46,24 @@ final class CarStatus {
             case LOADING:
                 return "Loading map";
             default:
-                if (source == null || ageMin < 0) return "Waiting for radar data";
-                return source + " · " + (ageMin < 1 ? "now" : ageMin + " min ago");
+                if (source == null || ageMin < 0) return compact ? "Loading radar" : "Waiting for radar data";
+                String age = ageMin < 1 ? "now" : ageMin + " min ago";
+                if (compact && ageMin > 0) age = ageMin + "m";
+                return source + " · " + age;
         }
     }
 
+    String detailLine() {
+        if (page != Page.READY) return "";
+        if (!locationGranted || !following || !hasFix) return locationLine();
+        if (stale || ageMin >= 12) return "Radar delayed";
+        if (!overlayDelay.isEmpty()) return overlayDelay + " delayed";
+        return compact ? "" : secondary;
+    }
+
     String locationLine() {
-        if (!locationGranted) return "Not allowed. Check your phone when parked.";
-        if (!following) return hasFix ? "Map moved. Tap recenter to follow." : "Not following";
+        if (!locationGranted) return compact ? "Location off" : "Enable location when parked.";
+        if (!following) return hasFix ? "Recenter to follow" : "Not following";
         return hasFix ? "Following you" : "Waiting for GPS";
     }
 }

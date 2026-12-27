@@ -81,7 +81,7 @@ import LightningOverlay from "./LightningOverlay";
 import useRadarRadial from "./useRadarRadial";
 import useRadarRadialLoop from "./useRadarRadialLoop";
 import RadarSitePicker from "./RadarSitePicker";
-import { homeSiteCoversView } from "./radarSites";
+import { homeSiteCoversView, nearestSite, distanceKm as siteDistanceKm } from "./radarSites";
 import { satelliteTileUrl, satelliteChannel, SATELLITE_LAYERS } from "~/ui/satellite";
 import ColorIrLayer from "./ColorIrLayer";
 import useGoesIrImage from "./useGoesIrImage";
@@ -117,7 +117,7 @@ import {
 import MapResizer from "./MapResizer";
 import RadarFocusControl from "./RadarFocusControl";
 import { EMBED } from "~/ui/embed";
-import { carInsets, carRailOffset, onCarChange } from "~/ui/carBridge";
+import { driveStation, carInsets, carRailOffset, onCarChange } from "~/ui/carBridge";
 import CarBridge from "./CarBridge";
 import {
   hasVal,
@@ -835,6 +835,8 @@ const WeatherMap = ({ zoom, dark }) => {
     setDesktopRadarMaximized,
     setPiRadarMaximized,
     setHighlightedAlertId,
+    applyRadarView,
+    setDarkMode,
     toggleFollowLocation,
     pickRadarSite,
   } = useContext(AppActionsContext);
@@ -1040,7 +1042,15 @@ const WeatherMap = ({ zoom, dark }) => {
   // and every zoom or pan across the bay flipped sites. Inside the home
   // radar's reach the pin decides, exactly as at mosaic zoom.
   const pinPoint = mapGeo ? { lat: mapGeo.latitude, lon: mapGeo.longitude } : null;
-  const radarQueryPoint = (inSiteBand && viewCenter && !homeSiteCoversView(pinPoint, viewCenter))
+  const driving = EMBED.car && followLocation;
+  const [driveSite, setDriveSite] = useState(null);
+  useEffect(() => {
+    if (!driving || !mapGeo) { setDriveSite(null); return; }
+    const point = { lat: mapGeo.latitude, lon: mapGeo.longitude };
+    const nearest = nearestSite(point.lat, point.lon);
+    setDriveSite((previous) => driveStation(previous, nearest, (site) => siteDistanceKm(point, site)));
+  }, [driving, mapGeo]);
+  const radarQueryPoint = (!driving && inSiteBand && viewCenter && !homeSiteCoversView(pinPoint, viewCenter))
     ? viewCenter
     : pinPoint;
 
@@ -1073,7 +1083,7 @@ const WeatherMap = ({ zoom, dark }) => {
     longitude: radarQueryPoint ? radarQueryPoint.lon : null,
     enabled: true,
     paused: pollingPaused,
-    siteOverride: radarSite,
+    siteOverride: driving ? (driveSite?.id.slice(-3) || "") : radarSite,
   });
 
   // Infrared (plain and colour-enhanced): the newest NOAA scan, decoded
@@ -1160,7 +1170,7 @@ const WeatherMap = ({ zoom, dark }) => {
   // radar-opacity preference so the fade never overrides their setting.
   // The ramp itself is computed further down, once it is known whether the
   // single-site layer is actually painting anything.
-  const iemBaseOpacity = dark ? radarOpacityDark : radarOpacityLight;
+  const iemBaseOpacity = EMBED.car ? (dark ? 0.65 : 0.77) : (dark ? radarOpacityDark : radarOpacityLight);
 
   // Mount gating comes from the same module as the opacity ramp, so a
   // layer is never mounted at opacity 0 (wasted tile fetches) nor
@@ -1961,13 +1971,13 @@ const WeatherMap = ({ zoom, dark }) => {
         <PanHandler panToCoords={panToCoords} setPanToCoords={setPanToCoords} railOffset={railOffset} />
         <FollowReleaseOnDrag active={followLocation} onRelease={releaseFollow} />
         <InitialOffsetCentering railOffset={railOffset} markerPosition={markerPosition} />
-        <RailOffsetTracker railOffset={railOffset} markerPosition={markerPosition} />
+        <RailOffsetTracker railOffset={railOffset} markerPosition={EMBED.car && !followLocation ? null : markerPosition} />
         <MapZoomTracker onZoomChange={setCurrentMapZoom} />
         <MapViewTracker onChange={setViewCenter} />
         <ZoomLevelHandler zoomToLevel={zoomToLevel} setZoomToLevel={setZoomToLevel} />
         <ZoomAnchorOffset railOffset={railOffset} />
         {EMBED.on && EMBED.car && (
-          <CarBridge following={followLocation} toggleFollow={toggleFollowLocation} ageRows={ageRows} />
+          <CarBridge applyView={applyRadarView} position={markerPosition} setDark={setDarkMode} following={followLocation} toggleFollow={toggleFollowLocation} ageRows={ageRows} />
         )}
         <MapResizer
           mobileRadarMaximized={mobileRadarMaximized}
@@ -2202,7 +2212,18 @@ const WeatherMap = ({ zoom, dark }) => {
             />
           ))}
         </Pane>
-      {markerIsVisible && markerPosition ? (
+        {/* Transparent roads above precipitation. Retain the provider credit
+            already displayed by the Esri Canvas base. */}
+        {EMBED.car && appBasemapIsEsri && (
+          <Pane name="driveRoads" style={{ zIndex: 270, pointerEvents: "none" }}>
+            <TileLayer
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"
+              opacity={dark ? 0.85 : 0.74} maxNativeZoom={16} maxZoom={18}
+              keepBuffer={1} updateWhenIdle={true}
+            />
+          </Pane>
+        )}
+      {!EMBED.car && markerIsVisible && markerPosition ? (
           /* v2.14.65: custom target icon only in nightRed mode. In every
            * other palette the default Leaflet blue teardrop pin stays —
            * it's a familiar map idiom and reads cleanly on the day /
@@ -2234,7 +2255,7 @@ const WeatherMap = ({ zoom, dark }) => {
             Independently gated on showAlertRing: a user can keep the alert
             polygons while hiding the ring (the ring is a round proxy for the
             survey radius; the polygon is the alert's real geometry). */}
-        {showWeatherAlerts && showAlertRing && markerPosition && currentMapZoom < RING_HIDE_ZOOM ? (
+        {!EMBED.car && showWeatherAlerts && showAlertRing && markerPosition && currentMapZoom < RING_HIDE_ZOOM ? (
           <Circle
             center={markerPosition}
             radius={alertRingMeters}
@@ -2337,6 +2358,12 @@ const WeatherMap = ({ zoom, dark }) => {
           rather than hidden. IEM-only for now: RainViewer's timeline
           already carries its own relative-time chip, and ECCC exposes
           no frame timestamp to report. */}
+      {/* Android Auto collapses the native pane behind a menu on narrow displays. */}
+      {EMBED.car && !EMBED.chip && (
+        <div className={styles.driveAge}>
+          <RadarFrameAge rows={ageRows.filter((r) => r.key === "site" || r.key === "mosaic").slice(0, 1)} dark={dark} />
+        </div>
+      )}
       {!isPiMaxView(piLayoutState) && ageRows.length > 0 && (!EMBED.on || EMBED.chip) && (
         <RadarFrameAge rows={ageRows} dark={dark} />
       )}

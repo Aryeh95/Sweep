@@ -1,0 +1,22 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@drawable/widget_pill"
+    android:clipToOutline="true">
+    <ImageView android:id="@+id/widget_map" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="centerCrop"
+        android:contentDescription="@string/widget_open" />
+    <RelativeLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="6dp">
+        <TextView android:id="@+id/widget_status" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:background="@drawable/widget_pill"
+            android:padding="8dp" android:layout_toStartOf="@+id/widget_refresh" android:maxLines="3" android:textColor="#FFFFFF"
+            android:textSize="13sp" android:textStyle="bold" android:text="@string/widget_title" />
+        <ImageButton android:layout_alignParentEnd="true" android:id="@id/widget_refresh" android:layout_width="48dp"
+            android:layout_height="48dp" android:padding="12dp" android:src="@drawable/widget_refresh"
+            android:background="@drawable/widget_pill" android:contentDescription="@string/widget_refresh" />
+    </RelativeLayout>
+    <TextView android:id="@+id/widget_credit" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" android:background="@drawable/widget_pill"
+        android:padding="4dp" android:textSize="11sp" android:textColor="#E0EEFA"
+        android:gravity="center" android:text="@string/widget_credit" />
+</FrameLayout>

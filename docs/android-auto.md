@@ -1,9 +1,22 @@
 # Android Auto (test build)
 
-Status 2026-12-27: builds and passes its tests; **not yet tried in a car or
-on a head-unit emulator**. The question it exists to answer is whether
-Android Auto will show a sideloaded Sweep, and whether the web map runs
-smoothly there.
+Tested on a Pixel with the Android Auto Desktop Head Unit. The app rendered
+full-screen at 800×480 and alongside Maps at 1280×720. A 420 px wide test
+display exercises the compact layout. Android Auto assigns the pane. This
+doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
+
+## Driving controls
+
+- Tap the map for Layers, zoom and recenter. Larger panes also offer a
+  Local/Regional shortcut. The host may collapse the status card on narrow
+  screens, where a small label keeps the primary scan age visible.
+- The Layers menu saves weather warnings, storm tracks, lightning and
+  precipitation type separately from phone preferences.
+- The arrow turns blue with a usable GPS course. Gray means course unknown.
+  After 45 seconds without a good position the arrow disappears.
+- While following, the nearest WSR-88D takes over once it is more than
+  3 km closer than the current station. Outside 250 km, selection falls
+  back to the normal radar service. Recenter resumes following after a pan.
 
 ## Build and install
 
@@ -15,17 +28,41 @@ cd app && npx cap sync android && cd android
 
 Output: `app/build/outputs/apk/cartest/app-cartest.apk`, application id
 `com.aryeh95.sweep.cartest`, so it installs beside the real app. It is signed
-with the building machine's debug key: a build from another machine needs the
-previous test app uninstalled first.
+with the building machine's debug key. To keep an existing build signed with
+a different key, use `./gradlew -PdrivePreview assembleCartest` for a separate
+Sweep Drive install (`com.aryeh95.sweep.drivepreview`). Both tasks write the
+same APK path. Check the package before installing.
 
-Google's docs say Android Auto's "Unknown sources" switch does not cover apps
-built on the Car App Library, only apps installed from Google Play. If the app
-does not appear, record Play as the installer (unofficial, unconfirmed):
+Open Sweep Drive on the phone and enable location. For a sideloaded build,
+use Google's [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu)
+with the head unit server and `adb forward tcp:5277 tcp:5277`. Reconnect
+if the launcher hasn't refreshed. Successful projection in the emulator
+doesn't establish eligibility on a vehicle head unit.
 
-```
-adb uninstall com.aryeh95.sweep.cartest
-adb install -i com.android.vending app-cartest.apk
-```
+## Signed in-place test
+
+Dispatch Build on `claude/android-auto-test` to build a non-debuggable
+`com.aryeh95.sweep` APK with `-PcarRelease` and the repository signing key.
+The branch run skips kiosk and release publishing. Verify the APK signing
+certificate against the installed app before using `adb install -r`.
+A normal release build still excludes the car sources.
+
+## Sweep Radar widget
+
+Add Sweep Radar from the launcher's Widgets menu. Tap the initial location
+prompt or the timestamp to center it on a foreground fix. The map opens
+Sweep Drive, and the circular arrow requests a new snapshot. The widget
+uses the last setup or car location without background location permission.
+
+The widget shows the IEM US composite, with the nearest station as a
+geographic reference. The time is the composite's valid time. The widget
+requests updates every 30 minutes and on fresh car fixes at most once per
+five minutes. Android can delay jobs. Tracks and lightning follow car
+preferences when saved and otherwise default on. Limited layers means an
+optional feed was unavailable or outside its freshness window.
+
+A launcher widget and a dashboard card are separate integrations. This
+build does not request a navigation or media role.
 
 ## How it works
 
@@ -45,6 +82,6 @@ adb install -i com.android.vending app-cartest.apk
 
 ## Diagnosing
 
-The panel's Radar line shows a map failure by name; the Location line says
+The status card shows a map failure by name. Its detail line says
 whether permission or GPS is missing. Log: `adb logcat -s SweepCar`. The build
 is debuggable, so the page also appears in `chrome://inspect`.

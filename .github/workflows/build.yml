@@ -46,6 +46,7 @@ permissions:
 
 jobs:
   bundle:
+    if: github.ref == 'refs/heads/master'
     name: kiosk bundle (client/dist)
     runs-on: ubuntu-latest
     outputs:
@@ -113,15 +114,20 @@ jobs:
     name: signed Android APK
     runs-on: ubuntu-latest
     needs: bundle
+    if: >-
+      !cancelled() && (needs.bundle.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/android-auto-test'))
     env:
-      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      CAR_BUILD: ${{ github.ref == 'refs/heads/claude/android-auto-test' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.bundle.outputs.dist_sha }}
+          ref: ${{ needs.bundle.outputs.dist_sha || github.sha }}
+          persist-credentials: false
       - name: Check signing secrets
         id: secrets
         env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -166,6 +172,7 @@ jobs:
         if: steps.secrets.outputs.present == 'true'
         working-directory: app/android/app
         env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -212,8 +219,11 @@ jobs:
         working-directory: app/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -q
+          flags=()
+          if [ "$CAR_BUILD" = true ]; then flags+=(-PcarRelease); fi
+          ./gradlew "${flags[@]}" assembleRelease -q
           VERSION=$(sed -n 's/^[[:space:]]*versionName "\(.*\)"/\1/p' app/build.gradle | head -1)
+          if [ "$CAR_BUILD" = true ]; then VERSION="${VERSION}-auto3"; fi
           echo "version=$VERSION" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/release/app-release.apk "Sweep-${VERSION}.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -229,7 +239,7 @@ jobs:
           path: app/android/Sweep-${{ env.version }}.apk
           if-no-files-found: error
       - name: Publish a release
-        if: steps.secrets.outputs.present == 'true'
+        if: github.ref == 'refs/heads/master' && steps.secrets.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIST_SHA: ${{ needs.bundle.outputs.dist_sha }}

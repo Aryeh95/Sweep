@@ -33,3 +33,52 @@ test("the car view is opt-in and only a URL flag of embed mode", async () => {
   assert.equal(parseEmbed({ pathname: "/index.html", search: "?embed=1&car=1" }).car, true);
   assert.equal(parseEmbed({ pathname: "/embed", search: "" }).car, false);
 });
+
+test("drive handoff waits out boundary jitter and switches when the next radar gains 3 km", async () => {
+  const { driveStation } = await load();
+  const a = { id: "KLWX" };
+  const b = { id: "KDOX" };
+  let current = null;
+  const drive = (west, east) => {
+    current = driveStation(current, west <= east ? a : b, (s) => s === a ? west : east);
+    return current?.id;
+  };
+  assert.equal(drive(50, 90), "KLWX");
+  assert.equal(drive(71, 69), "KLWX");
+  assert.equal(drive(73, 67), "KDOX");
+  assert.equal(drive(69, 71), "KDOX");
+  assert.equal(drive(50, 90), "KLWX");
+  assert.equal(drive(270, 300), undefined);
+  assert.equal(drive(280, 170), "KDOX");
+});
+
+test("car heading accepts true north, rejects stationary noise and ignores poor fixes", async () => {
+  const { publishPosition, currentFix, observePosition } = await load();
+  let calls = 0;
+  const stop = observePosition(() => { calls++; });
+  const point = { latitude: 39, longitude: -77, accuracy: 8, speed: 10 };
+  for (const heading of [0, 90, 270]) {
+    publishPosition({ ...point, heading });
+    assert.equal(currentFix().heading, heading);
+  }
+  publishPosition({ ...point, heading: 90, speed: 0 });
+  assert.equal(currentFix().heading, null);
+  publishPosition({ ...point, heading: 50, accuracy: 200 });
+  assert.equal(currentFix().heading, null);
+  stop();
+  assert.equal(calls, 4);
+});
+
+test("drive card only describes radar, flags stale secondary data and toggles regional scale", async () => {
+  const { carRadarStatus, carScale } = await load();
+  const now = 3600000;
+  const tracks = { key: "tracks", label: "Tracks", epoch: now };
+  const site = { key: "site", label: "LWX", epoch: now - 120000 };
+  const mosaic = { key: "mosaic", label: "Mosaic", epoch: now - 780000 };
+  assert.equal(carRadarStatus([tracks], now).source, null);
+  assert.deepEqual(carRadarStatus([site, mosaic, tracks], now),
+    { overlayDelay: "", source: "LWX", ageMin: 2, stale: true, secondary: "Mosaic · 13 min ago" });
+  assert.equal(carRadarStatus([site, { ...tracks, sourceStale: true }], now).overlayDelay, "Tracks");
+  assert.equal(carScale(8), 7);
+  assert.equal(carScale(7), 10);
+});

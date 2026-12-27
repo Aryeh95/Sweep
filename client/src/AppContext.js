@@ -1,7 +1,7 @@
 import React, { createContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { mergeReport } from "~/ui/alertReport";
 import { EMBED } from "~/ui/embed";
-import { noteCarFix } from "~/ui/carBridge";
+import { noteCarFix, publishPosition } from "~/ui/carBridge";
 import { getSettings } from "~/settings";
 import PropTypes from "prop-types";
 import { getCoordsFromApi, getCoordsFromBrowser } from "~/services/geolocation";
@@ -1872,6 +1872,7 @@ export function AppContextProvider({ children }) {
     // update. The button stays lit, and the watch reopens on resume.
     enabled: followLocation && !pollingPaused,
     onMove: handleFollowMove,
+    onFix: EMBED.car ? publishPosition : undefined,
     onError: handleFollowError,
   });
 

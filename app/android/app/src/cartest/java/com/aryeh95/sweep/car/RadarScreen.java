@@ -13,7 +13,6 @@ import androidx.car.app.Screen;
 import androidx.car.app.model.Action;
 import androidx.car.app.model.ActionStrip;
 import androidx.car.app.model.CarIcon;
-import androidx.car.app.model.Header;
 import androidx.car.app.model.Pane;
 import androidx.car.app.model.PaneTemplate;
 import androidx.car.app.model.Row;
@@ -29,7 +28,7 @@ import com.aryeh95.sweep.R;
 
 import java.util.Arrays;
 
-/** The one screen of the test build: live radar map plus a status panel. */
+/** Live radar and host-rendered controls. */
 final class RadarScreen extends Screen implements DefaultLifecycleObserver {
     private final CarStatus status = new CarStatus();
     private final RadarSurface surface;
@@ -64,7 +63,7 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
 
     /** Re-send the template only when its words change: hosts limit refreshes. */
     private void refresh() {
-        String next = status.radarLine() + "\n" + status.locationLine();
+        String next = status.radarLine() + "\n" + status.detailLine() + status.regional + status.compact;
         if (next.equals(shown)) return;
         invalidate();
     }
@@ -80,17 +79,15 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
     @Override
     public Template onGetTemplate() {
         String radar = status.radarLine();
-        String location = status.locationLine();
-        shown = radar + "\n" + location;
-        Pane pane = new Pane.Builder()
-                .addRow(new Row.Builder().setTitle("Radar").addText(radar).build())
-                .addRow(new Row.Builder().setTitle("Location").addText(location).build())
-                .build();
-        PaneTemplate content = new PaneTemplate.Builder(pane)
-                .setHeader(new Header.Builder()
-                        .setTitle("Sweep")
-                        .setStartHeaderAction(Action.APP_ICON)
-                        .build())
+        String detail = status.detailLine();
+        shown = radar + "\n" + detail + status.regional + status.compact;
+        Row.Builder row = new Row.Builder().setTitle(radar);
+        if (!detail.isEmpty()) row.addText(detail);
+        Pane pane = new Pane.Builder().addRow(row.build()).build();
+        PaneTemplate content = new PaneTemplate.Builder(pane).build();
+        Action scale = new Action.Builder()
+                .setTitle(status.regional ? "Local" : "Regional")
+                .setOnClickListener(surface::switchScale)
                 .build();
         ActionStrip mapActions = new ActionStrip.Builder()
                 .addAction(Action.PAN)
@@ -98,12 +95,26 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
                 .addAction(button(R.drawable.ic_car_plus, surface::zoomIn))
                 .addAction(button(R.drawable.ic_car_minus, surface::zoomOut))
                 .build();
+        Action layers = new Action.Builder()
+                .setIcon(new CarIcon.Builder(IconCompat.createWithResource(
+                        getCarContext(), R.drawable.ic_car_layers)).build())
+                .setOnClickListener(() -> getScreenManager().push(
+                        new LayerScreen(getCarContext(), surface::sendLayers)))
+                .build();
+        ActionStrip.Builder tools = new ActionStrip.Builder().addAction(layers);
+        // Narrow panes keep layers and the host's zoom buttons.
+        if (!status.compact) tools.addAction(scale);
         return new MapWithContentTemplate.Builder()
                 .setContentTemplate(content)
+                .setActionStrip(tools.build())
                 .setMapController(new MapController.Builder()
                         .setMapActionStrip(mapActions)
                         .build())
                 .build();
+    }
+
+    void onThemeChanged() {
+        surface.sendTheme();
     }
 
     private Action button(@DrawableRes int icon, Runnable onClick) {

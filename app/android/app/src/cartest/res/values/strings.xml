@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sweep Auto Test</string>
-    <string name="title_activity_main">Sweep Auto Test</string>
+    <string name="widget_description">Regional radar around your last Sweep location. Tap to open Sweep.</string>
+    <string name="widget_refresh">Refresh radar</string>
+    <string name="widget_open">Open Sweep</string>
+    <string name="widget_title">Sweep Radar</string>
+    <string name="widget_credit">IEM · NOAA · Esri · HERE · Garmin · OSM</string>
 </resources>

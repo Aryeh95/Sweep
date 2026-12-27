@@ -21,6 +21,9 @@ if (hasReleaseKeystore) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
+// Opt in only for an in-place, non-debuggable car test signed by the release key.
+def carRelease = project.hasProperty("carRelease")
+
 android {
     namespace = "com.aryeh95.sweep"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -54,8 +57,19 @@ android {
             }
         }
     }
+    if (carRelease) {
+        sourceSets.release {
+            java.srcDir "src/cartest/java"
+            res.srcDir "src/cartest/res"
+            manifest.srcFile "src/cartest/AndroidManifest.xml"
+        }
+    }
     buildTypes {
         release {
+            if (carRelease) {
+                manifestPlaceholders = [carLabel: "Sweep"]
+                versionNameSuffix "-auto3"
+            }
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
             }
@@ -72,14 +86,22 @@ android {
         // BESIDE the real app, and the debug key means it needs no secrets.
         cartest {
             initWith debug
-            applicationIdSuffix ".cartest"
-            versionNameSuffix "-cartest1"
+            // Opt in locally when another developer's debug key owns .cartest.
+            def preview = project.hasProperty("drivePreview")
+            applicationIdSuffix preview ? ".drivepreview" : ".cartest"
+            versionNameSuffix "-cartest3"
+            if (preview) manifestPlaceholders = [carLabel: "Sweep Drive"]
+            else manifestPlaceholders = [carLabel: "Sweep Auto Test"]
             matchingFallbacks = ['debug']
         }
     }
     testOptions {
         unitTests.includeAndroidResources = true
     }
+}
+
+if (carRelease) {
+    configurations.releaseImplementation.extendsFrom(configurations.cartestImplementation)
 }
 
 repositories {

@@ -59,6 +59,7 @@ function metresBetween(lat1, lon1, lat2, lon2) {
  * Watch the device's position while `enabled`, reporting meaningful moves.
  *
  * @param {object} params
+ * @param {Function} [params.onFix] fast position updates for the car marker
  * @param {boolean} params.enabled whether to hold a position watch open
  * @param {(coords: {latitude: number, longitude: number}) => void} params.onMove
  *   called with the position on the first fix and after each `MIN_MOVE_M`
@@ -66,7 +67,7 @@ function metresBetween(lat1, lon1, lat2, lon2) {
  *   refused — the one error a watch cannot recover from — so the caller can
  *   leave follow mode instead of showing a pressed button over a dead watch
  */
-export default function useFollowLocation({ enabled, onMove, onError }) {
+export default function useFollowLocation({ enabled, onMove, onError, onFix }) {
   // Callbacks reach the watch through refs so a re-created `onMove` (they are
   // rebuilt on most renders) does not tear down and re-open the GPS watch,
   // which would restart the fix acquisition every time.
@@ -90,6 +91,7 @@ export default function useFollowLocation({ enabled, onMove, onError }) {
         // would drag the pin somewhere the user is not.
         if (Number.isFinite(c.accuracy) && c.accuracy > MAX_ACCURACY_M) return;
 
+        onFix?.(c);
         if (lastCommitted) {
           const moved = metresBetween(
             lastCommitted.latitude, lastCommitted.longitude, c.latitude, c.longitude
@@ -123,5 +125,5 @@ export default function useFollowLocation({ enabled, onMove, onError }) {
     );
 
     return () => navigator.geolocation.clearWatch(id);
-  }, [enabled]);
+  }, [enabled, onFix]);
 }

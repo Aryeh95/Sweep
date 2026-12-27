@@ -1,6 +1,7 @@
 package com.aryeh95.sweep.car;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 
 import androidx.annotation.NonNull;
@@ -26,10 +27,18 @@ public class SweepCarService extends CarAppService {
     @Override
     public Session onCreateSession() {
         return new Session() {
+            private RadarScreen radar;
+
+            @Override
+            public void onCarConfigurationChanged(@NonNull Configuration configuration) {
+                if (radar != null) radar.onThemeChanged();
+            }
+
             @NonNull
             @Override
             public Screen onCreateScreen(@NonNull Intent intent) {
-                return new RadarScreen(getCarContext());
+                radar = new RadarScreen(getCarContext());
+                return radar;
             }
         };
     }

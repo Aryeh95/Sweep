@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "~/components/App";
 import ErrorBoundary from "~/components/ErrorBoundary";
 import { AppContextProvider } from "~/AppContext";
+import renderWidget from "./standalone/radarWidget";
 import installStandaloneApi from "~/standalone/install";
 import axios from "axios";
 import { EMBED, installEmbed } from "~/ui/embed";
@@ -36,11 +37,15 @@ if (typeof navigator !== "undefined" && /firefox/i.test(navigator.userAgent)) {
   document.documentElement.setAttribute("data-browser", "firefox");
 }
 
-const root = createRoot(document.getElementById("root"));
-root.render(
-  <ErrorBoundary label="root">
-    <AppContextProvider>
-      <App />
-    </AppContextProvider>
-  </ErrorBoundary>
-);
+if (__STANDALONE__ && window.SweepWidget) {
+  renderWidget();
+} else {
+  const root = createRoot(document.getElementById("root"));
+  root.render(
+    <ErrorBoundary label="root">
+      <AppContextProvider>
+        <App />
+      </AppContextProvider>
+    </ErrorBoundary>
+  );
+}

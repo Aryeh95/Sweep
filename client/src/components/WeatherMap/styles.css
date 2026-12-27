@@ -1307,6 +1307,21 @@
   white-space: nowrap;
 }
 
+.drive-age { display: none; }
+
+@media (max-width: 539px) {
+  .drive-age { display: block; }
+
+  :global(.ambientRoot[data-layout="embed"]) .drive-age .frame-age {
+    top: auto;
+    bottom: 36px;
+    left: 12px;
+    font-size: 16px;
+    background: var(--c-surface);
+    pointer-events: none;
+  }
+}
+
 /* Embed (ui/embed.js): no zoom stack or focus toggle above it, and a
  * dashboard tile is small — tuck the chip into the corner. */
 :global(.ambientRoot[data-layout="embed"]) .frame-age {

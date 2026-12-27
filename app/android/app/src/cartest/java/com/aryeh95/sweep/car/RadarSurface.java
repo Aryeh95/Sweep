@@ -47,7 +47,7 @@ final class RadarSurface implements SurfaceCallback {
     // Same origin as the phone UI (Capacitor's https://localhost), so the
     // page can read the phone app's last position and basemap token.
     static final String URL =
-            "https://localhost/index.html?embed=1&car=1&zoom=8&alerts=1&theme=auto";
+            "https://localhost/index.html?embed=1&car=1&zoom=8&alerts=1&chip=0&theme=";
     private static final long FLUSH_MS = 33;
     private static final int MAX_RENDERER_RESTARTS = 3;
 
@@ -82,16 +82,28 @@ final class RadarSurface implements SurfaceCallback {
     public void onSurfaceAvailable(@NonNull SurfaceContainer container) {
         if (container.getSurface() == null || container.getWidth() <= 0
                 || container.getHeight() <= 0) return;
-        boolean sameSize = display != null && width == container.getWidth()
-                && height == container.getHeight() && dpi == container.getDpi();
+        boolean resized = width != container.getWidth() || height != container.getHeight();
+        boolean reuse = display != null && web != null && dpi == container.getDpi();
+        if (resized && display != null) stable = null;
         width = container.getWidth();
         height = container.getHeight();
         dpi = Math.max(1, container.getDpi());
-        if (sameSize && web != null) {
-            // Coming back from another car app: the page is still warm.
+        boolean compact = width * 160f / dpi < 540;
+        if (status.compact != compact) {
+            status.compact = compact;
+            onStatus.run();
+        }
+        if (reuse) {
+            // Keep the user's zoom, pan, GPS watch and loaded tiles across splits.
+            if (resized) {
+                display.resize(width, height, dpi);
+                sendInsets();
+            }
             display.setSurface(container.getSurface());
             web.setVisibility(View.VISIBLE);
             web.onResume();
+            sendLayers();
+            sendTheme();
             return;
         }
         release();
@@ -172,6 +184,22 @@ final class RadarSurface implements SurfaceCallback {
         call("recenter()");
     }
 
+    void sendLayers() {
+        android.content.SharedPreferences prefs = LayerScreen.prefs(context);
+        call("setLayers(" + prefs.getBoolean("warnings", true) + ","
+                + prefs.getBoolean("tracks", false) + ","
+                + prefs.getBoolean("lightning", false) + ","
+                + prefs.getBoolean("precip", false) + ")");
+    }
+
+    void switchScale() {
+        call("switchScale()");
+    }
+
+    void sendTheme() {
+        call("setDark(" + context.isDarkMode() + ")");
+    }
+
     void zoomIn() {
         call("zoomIn()");
     }
@@ -181,7 +209,10 @@ final class RadarSurface implements SurfaceCallback {
     }
 
     private void sendInsets() {
-        if (stable == null || stable.isEmpty()) return;
+        if (stable == null || stable.isEmpty() || stable.right > width || stable.bottom > height) {
+            call("setInsets(0,0,0,0)");
+            return;
+        }
         call(String.format(Locale.US, "setInsets(%.1f,%.1f,%.1f,%.1f)",
                 stable.left / density, stable.top / density,
                 (width - stable.right) / density, (height - stable.bottom) / density));
@@ -267,7 +298,7 @@ final class RadarSurface implements SurfaceCallback {
             }
         });
         presentation.setContentView(web);
-        web.loadUrl(URL);
+        web.loadUrl(URL + (context.isDarkMode() ? "dark" : "light"));
     }
 
     /** Serves the bundled web app (assets/public), as Capacitor does. */
@@ -295,12 +326,15 @@ final class RadarSurface implements SurfaceCallback {
             main.post(() -> {
                 setPage(CarStatus.Page.READY, "");
                 sendInsets();
+                sendTheme();
+                sendLayers();
             });
         }
 
         @JavascriptInterface
         public void onStatus(String json) {
             main.post(() -> {
+                RadarWidget.carFix(context, json);
                 status.update(json);
                 onStatus.run();
             });

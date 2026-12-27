@@ -41,6 +41,21 @@ public class CarScreenTest {
     }
 
     @Test
+    public void compactCardShowsOnlyUsefulDetails() {
+        CarStatus s = new CarStatus();
+        s.page = CarStatus.Page.READY;
+        s.locationGranted = s.hasFix = s.following = true;
+        s.ageMin = 2;
+        assertEquals("", s.detailLine());
+        s.secondary = "Mosaic · 1 min ago";
+        assertEquals(s.secondary, s.detailLine());
+        s.ageMin = 12;
+        assertEquals("Radar delayed", s.detailLine());
+        s.following = false;
+        assertEquals("Recenter to follow", s.detailLine());
+    }
+
+    @Test
     public void screenBuildsATemplateTheLibraryAccepts() {
         TestCarContext car = TestCarContext.createCarContext(
                 RuntimeEnvironment.getApplication());
@@ -50,8 +65,21 @@ public class CarScreenTest {
         MapWithContentTemplate t = (MapWithContentTemplate) screen.onGetTemplate();
         assertEquals(4, t.getMapController().getMapActionStrip().getActions().size());
         Pane pane = ((PaneTemplate) t.getContentTemplate()).getPane();
-        assertEquals(2, pane.getRows().size());
+        assertEquals(1, pane.getRows().size());
+        assertEquals(2, t.getActionStrip().getActions().size());
         controller.moveToState(Lifecycle.State.DESTROYED);
+    }
+
+    @Test
+    public void layerMenuUsesNativeToggles() {
+        TestCarContext car = TestCarContext.createCarContext(RuntimeEnvironment.getApplication());
+        LayerScreen layers = new LayerScreen(car, () -> { });
+        androidx.car.app.model.ListTemplate template =
+                (androidx.car.app.model.ListTemplate) layers.onGetTemplate();
+        assertEquals(4, template.getSingleList().getItems().size());
+        for (androidx.car.app.model.Item item : template.getSingleList().getItems()) {
+            org.junit.Assert.assertNotNull(((androidx.car.app.model.Row) item).getToggle());
+        }
     }
 
     @Test
@@ -69,10 +97,22 @@ public class CarScreenTest {
         radar.onSurfaceDestroyed(container);
         radar.onSurfaceAvailable(container);
         assertEquals(CarStatus.Page.LOADING, status.page);
-        // The car can resize the map (split screen).
-        radar.onSurfaceAvailable(new SurfaceContainer(
-                new Surface(new SurfaceTexture(2)), 800, 480, 160));
-        assertEquals(status.error, CarStatus.Page.LOADING, status.page);
+        status.page = CarStatus.Page.READY;
+        status.following = status.hasFix = status.locationGranted = true;
+        status.source = "LWX";
+        status.ageMin = 4;
+        status.secondary = "Mosaic";
+        for (int width : new int[]{770, 410, 1200}) {
+            radar.onSurfaceAvailable(new SurfaceContainer(
+                    new Surface(new SurfaceTexture(width)), width, 720, 160));
+            radar.onStableAreaChanged(new Rect(20, 120, width - 80, 720));
+            assertEquals(status.error, CarStatus.Page.READY, status.page);
+            assertEquals(width == 410 ? "LWX · 4m" : "LWX · 4 min ago", status.radarLine());
+            assertEquals(width == 410 ? "" : "Mosaic", status.detailLine());
+            status.stale = true;
+            assertEquals("Radar delayed", status.detailLine());
+            status.stale = false;
+        }
         radar.release();
         radar.recenter(); // A late button press must not crash.
     }

@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
 
-    <application>
+    <application xmlns:tools="http://schemas.android.com/tools"
+        android:label="${carLabel}" tools:replace="android:label">
+        <activity android:name=".MainActivity" android:label="${carLabel}" tools:replace="android:label" />
+        <receiver android:name=".car.RadarWidget" android:exported="false"
+            android:label="Sweep Radar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/radar_widget" />
+        </receiver>
+        <service android:name=".car.WidgetJob" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
+        <activity android:name=".car.WidgetSetup" android:exported="true"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar" />
         <!-- MapWithContentTemplate needs Car API level 7. -->
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="7" />
         <meta-data
