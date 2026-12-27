@@ -82,3 +82,15 @@ test("drive card only describes radar, flags stale secondary data and toggles re
   assert.equal(carScale(8), 7);
   assert.equal(carScale(7), 10);
 });
+
+test("a held pin takes no fixes, and the first one after resuming is committed", async () => {
+  const { shouldCommit } = await import("../client/src/hooks/useFollowLocation.js");
+  const a = { latitude: 39.37, longitude: -76.72 };
+  const near = { latitude: 39.3701, longitude: -76.72 };
+  const far = { latitude: 39.38, longitude: -76.72 };
+  assert.equal(shouldCommit(null, a, false), false);
+  assert.equal(shouldCommit(a, far, false), false);
+  assert.equal(shouldCommit(null, a, true), true);
+  assert.equal(shouldCommit(a, near, true), false);
+  assert.equal(shouldCommit(a, far, true), true);
+});

@@ -228,6 +228,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "Sweep-${VERSION}.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "Sweep-${VERSION}.apk" | grep -i "sha-256"
+          # Google Play takes an app bundle, not an APK. Only the car build
+          # goes to Play. Same key, so check the same fingerprint.
+          if [ "$CAR_BUILD" = true ]; then
+            ./gradlew "${flags[@]}" bundleRelease -q
+            cp app/build/outputs/bundle/release/app-release.aab "Sweep-${VERSION}.aab"
+            jarsigner -verify "Sweep-${VERSION}.aab" | grep -q "jar verified"
+            keytool -printcert -jarfile "Sweep-${VERSION}.aab" | grep -i "sha256:"
+          fi
       - name: Remove the signing key from the runner
         if: always() && steps.secrets.outputs.present == 'true'
         working-directory: app/android/app
@@ -237,6 +245,12 @@ jobs:
         with:
           name: Sweep-${{ env.version }}
           path: app/android/Sweep-${{ env.version }}.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: env.CAR_BUILD == 'true' && steps.secrets.outputs.present == 'true'
+        with:
+          name: Sweep-${{ env.version }}-play-bundle
+          path: app/android/Sweep-${{ env.version }}.aab
           if-no-files-found: error
       - name: Publish a release
         if: github.ref == 'refs/heads/master' && steps.secrets.outputs.present == 'true'

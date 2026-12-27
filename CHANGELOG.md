@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-27, Android Auto test build)
+- **The car arrow no longer disappears after panning.** Panning leaves follow mode, which also closed the GPS watch, so the arrow vanished 45 s later and the panel said "Not following". In the car the watch now stays open after a pan; only the map stops moving. The phone app and kiosk still close it with follow mode.
+- **Recenter in the car goes straight to the car.** It first swung to where the pan began, or to the launch IP lookup's guess when that had answered last, until the next GPS fix. It now uses the latest fix.
+- **The branch build also produces a signed app bundle** (`.aab`) for Google Play.
+
 ### Added (2026-12-27, experimental)
 - **Android Auto test build.** A separate app, "Sweep Auto Test" (`./gradlew assembleCartest`), shows the live radar map on the car screen: it follows the phone's GPS, with pan, zoom and recenter, warning outlines, and a small panel for radar age and location state. It installs beside the normal app, whose release build does not contain any of it. Not yet tried in a car. See `docs/android-auto.md`.
 

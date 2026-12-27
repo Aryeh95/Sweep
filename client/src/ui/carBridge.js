@@ -51,14 +51,14 @@ export const carInsets = () => insets;
  */
 export const carRailOffset = (i) => ({ x: i.right - i.left, y: i.top - i.bottom });
 
-/** Record that follow mode committed a real GPS fix. */
+/** Record that a real GPS fix has arrived. */
 export function noteCarFix() {
   if (hasFix) return;
   hasFix = true;
   notify();
 }
 
-/** @returns {Boolean} whether a GPS fix has moved the pin yet */
+/** @returns {Boolean} whether a GPS fix has arrived yet */
 export const carHasFix = () => hasFix;
 
 /**

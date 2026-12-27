@@ -1,7 +1,7 @@
 import React, { createContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { mergeReport } from "~/ui/alertReport";
 import { EMBED } from "~/ui/embed";
-import { noteCarFix, publishPosition } from "~/ui/carBridge";
+import { currentFix, noteCarFix, publishPosition } from "~/ui/carBridge";
 import { getSettings } from "~/settings";
 import PropTypes from "prop-types";
 import { getCoordsFromApi, getCoordsFromBrowser } from "~/services/geolocation";
@@ -1793,9 +1793,14 @@ export function AppContextProvider({ children }) {
 
   const toggleFollowLocation = useCallback(() => {
     const wasOn = followLocationRef.current;
-    if (!wasOn && browserGeoRef.current) {
-      setMapPosition(browserGeoRef.current);
-    }
+    // In the car the watch runs through a pan, so its latest fix is where the
+    // car is now. `browserGeo` is the spot where the pan began, or the launch
+    // IP lookup's guess, and would swing the map there first.
+    const live = EMBED.car ? currentFix() : null;
+    const here = live
+      ? { latitude: live.latitude, longitude: live.longitude }
+      : browserGeoRef.current;
+    if (!wasOn && here) setMapPosition(here);
     setFollowLocation(!wasOn);
     if (!wasOn) clearRadarPick();
   }, [setMapPosition, clearRadarPick]);
@@ -1838,14 +1843,26 @@ export function AppContextProvider({ children }) {
   // recentre returns to where the user actually is, rather than to wherever
   // they launched the app.
   const handleFollowMove = useCallback((coords) => {
-    if (EMBED.car) noteCarFix();
     setBrowserGeo(coords);
     setMapPosition(coords);
   }, [setMapPosition]);
 
   // A refused permission or absent provider would otherwise leave the button
   // pressed with nothing happening behind it.
-  const handleFollowError = useCallback(() => setFollowLocation(false), []);
+  const handleFollowError = useCallback(() => {
+    setFollowLocation(false);
+    setCarWatch(false);
+  }, []);
+
+  // Android Auto: panning leaves follow mode, but the arrow must keep showing
+  // where the car is, so the watch outlives it. A refused permission closes
+  // the watch; the next recenter then opens a new one.
+  const [carWatch, setCarWatch] = useState(() => EMBED.on && EMBED.car);
+  const handleCarFix = useCallback((coords) => {
+    setCarWatch(true);
+    noteCarFix();
+    publishPosition(coords);
+  }, []);
 
   // Remember where the map is, for the next launch. Written on every settled
   // pin move (they are user actions or committed follow fixes, not a stream),
@@ -1870,9 +1887,10 @@ export function AppContextProvider({ children }) {
     // kiosk has dimmed: a high-accuracy watch is the most expensive thing
     // this app can do to a battery, and a phone in a pocket has no map to
     // update. The button stays lit, and the watch reopens on resume.
-    enabled: followLocation && !pollingPaused,
+    enabled: (followLocation || carWatch) && !pollingPaused,
+    movePin: followLocation,
     onMove: handleFollowMove,
-    onFix: EMBED.car ? publishPosition : undefined,
+    onFix: EMBED.on && EMBED.car ? handleCarFix : undefined,
     onError: handleFollowError,
   });
 

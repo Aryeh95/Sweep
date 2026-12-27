@@ -56,10 +56,23 @@ function metresBetween(lat1, lon1, lat2, lon2) {
 }
 
 /**
+ * Whether a fix should move the pin.
+ *
+ * @param {object|null} last the last committed position; null commits the next fix
+ * @param {{latitude: number, longitude: number}} fix the new position
+ * @param {boolean} moving whether the pin is being moved at all
+ * @returns {boolean} true to commit the fix
+ */
+export const shouldCommit = (last, fix, moving) => moving && (!last
+  || metresBetween(last.latitude, last.longitude, fix.latitude, fix.longitude) >= MIN_MOVE_M);
+
+/**
  * Watch the device's position while `enabled`, reporting meaningful moves.
  *
  * @param {object} params
  * @param {Function} [params.onFix] fast position updates for the car marker
+ * @param {boolean} [params.movePin] false keeps the watch (and `onFix`) running
+ *   without calling `onMove`; the first fix after it turns true is committed
  * @param {boolean} params.enabled whether to hold a position watch open
  * @param {(coords: {latitude: number, longitude: number}) => void} params.onMove
  *   called with the position on the first fix and after each `MIN_MOVE_M`
@@ -67,7 +80,7 @@ function metresBetween(lat1, lon1, lat2, lon2) {
  *   refused — the one error a watch cannot recover from — so the caller can
  *   leave follow mode instead of showing a pressed button over a dead watch
  */
-export default function useFollowLocation({ enabled, onMove, onError, onFix }) {
+export default function useFollowLocation({ enabled, onMove, onError, onFix, movePin = true }) {
   // Callbacks reach the watch through refs so a re-created `onMove` (they are
   // rebuilt on most renders) does not tear down and re-open the GPS watch,
   // which would restart the fix acquisition every time.
@@ -75,6 +88,9 @@ export default function useFollowLocation({ enabled, onMove, onError, onFix }) {
   const onErrorRef = useRef(onError);
   useEffect(() => { onMoveRef.current = onMove; }, [onMove]);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
+
+  const movePinRef = useRef(movePin);
+  useEffect(() => { movePinRef.current = movePin; }, [movePin]);
 
   useEffect(() => {
     if (!enabled || typeof navigator === "undefined" || !navigator.geolocation) {
@@ -92,12 +108,10 @@ export default function useFollowLocation({ enabled, onMove, onError, onFix }) {
         if (Number.isFinite(c.accuracy) && c.accuracy > MAX_ACCURACY_M) return;
 
         onFix?.(c);
-        if (lastCommitted) {
-          const moved = metresBetween(
-            lastCommitted.latitude, lastCommitted.longitude, c.latitude, c.longitude
-          );
-          if (moved < MIN_MOVE_M) return;
-        }
+        // Forget the last commit while the pin is held, so resuming catches
+        // up on the next fix even if the car is back near where it paused.
+        if (!movePinRef.current) lastCommitted = null;
+        if (!shouldCommit(lastCommitted, c, movePinRef.current)) return;
         lastCommitted = { latitude: c.latitude, longitude: c.longitude };
         onMoveRef.current?.(lastCommitted);
       },

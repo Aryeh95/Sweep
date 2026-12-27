@@ -13,7 +13,8 @@ doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
 - The Layers menu saves weather warnings, storm tracks, lightning and
   precipitation type separately from phone preferences.
 - The arrow turns blue with a usable GPS course. Gray means course unknown.
-  After 45 seconds without a good position the arrow disappears.
+  After 45 seconds without a good position the arrow disappears. It keeps
+  updating after a pan, when the map no longer follows it.
 - While following, the nearest WSR-88D takes over once it is more than
   3 km closer than the current station. Outside 250 km, selection falls
   back to the normal radar service. Recenter resumes following after a pan.
@@ -46,6 +47,12 @@ Dispatch Build on `claude/android-auto-test` to build a non-debuggable
 The branch run skips kiosk and release publishing. Verify the APK signing
 certificate against the installed app before using `adb install -r`.
 A normal release build still excludes the car sources.
+
+## Google Play bundle
+
+The same branch run uploads `Sweep-<version>-play-bundle`, the signed `.aab`
+Play needs. Raise `versionCode` in `app/android/app/build.gradle` before each
+upload after the first: Play refuses a code it has already seen.
 
 ## Sweep Radar widget
 
