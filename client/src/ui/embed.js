@@ -25,6 +25,8 @@
 //   alerts     1 = warning polygons   satellite  ir | irc | vis
 //   chip       0 = hide the frame-age chip
 //   pin        0 = hide the home pin
+//   car        1 = the Android Auto view: follow the device's GPS and take
+//              commands from the native side (ui/carBridge.js); app build only
 
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
@@ -35,7 +37,7 @@ const FALSE = new Set(["0", "false", "no", "off"]);
  * @param {{pathname: String, search: String}} loc window.location or a stand-in
  * @returns {{on: Boolean, zoom: Number|null, theme: String, play: Boolean,
  *   lightning: Boolean, tracks: Boolean, alerts: Boolean, satellite: String,
- *   chip: Boolean, pin: Boolean}}
+ *   chip: Boolean, pin: Boolean, car: Boolean}}
  */
 export function parseEmbed(loc) {
   const q = new URLSearchParams(loc && loc.search ? loc.search : "");
@@ -60,6 +62,7 @@ export function parseEmbed(loc) {
     satellite: ["ir", "irc", "vis"].includes(satellite) ? satellite : "off",
     chip: flag("chip", true),
     pin: flag("pin", true),
+    car: flag("car", false),
   };
 }
 
@@ -123,7 +126,16 @@ export function memoryStorage(seed) {
 export function installEmbed(axios) {
   document.documentElement.setAttribute("data-embed", "true");
   try {
-    const storage = memoryStorage(embedPrefs(EMBED));
+    const seed = embedPrefs(EMBED);
+    if (EMBED.car) {
+      // Same app, same origin: open where the phone last was, on the
+      // phone's basemap. Read-only, like everything else an embed does.
+      for (const key of ["lastPosition", "appMapboxToken"]) {
+        const v = window.localStorage.getItem(key);
+        if (v != null) seed[key] = v;
+      }
+    }
+    const storage = memoryStorage(seed);
     Object.defineProperty(window, "localStorage", { configurable: true, value: storage });
   } catch {
     // A browser that refuses the swap keeps its real storage; the embed

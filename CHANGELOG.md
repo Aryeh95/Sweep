@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-27, experimental)
+- **Android Auto test build.** A separate app, "Sweep Auto Test" (`./gradlew assembleCartest`), shows the live radar map on the car screen: it follows the phone's GPS, with pan, zoom and recenter, warning outlines, and a small panel for radar age and location state. It installs beside the normal app, whose release build does not contain any of it. Not yet tried in a car. See `docs/android-auto.md`.
+
 ### Fixed (2026-12-23, kiosk report: "IEM (radar) · HTTP 500 · frame list failed for LWX")
 - **IEM health entries now say why the request failed.** The recorded "HTTP 500" meant the request got no response at all (timeout, DNS, refused connection), not that IEM returned an error. IEM was answering normally at the time. The frame-list and radar-list comments now carry the reason, e.g. `frame list failed for LWX: no response: timed out (ECONNABORTED)` or `…: HTTP 503`, through a shared `describeFailure(err)` in `server/serviceStatus.js`.
 - **The health chip clears by itself once the problem goes away.** It used to re-check every 2 min only, so a recovered upstream could stay on "Services · Critical" until the page was refreshed. It now re-checks every 30 s while anything is wrong (still 2 min when all is well), and opening the popover checks immediately.

@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { mergeReport } from "~/ui/alertReport";
 import { EMBED } from "~/ui/embed";
+import { noteCarFix } from "~/ui/carBridge";
 import { getSettings } from "~/settings";
 import PropTypes from "prop-types";
 import { getCoordsFromApi, getCoordsFromBrowser } from "~/services/geolocation";
@@ -365,7 +366,7 @@ export function AppContextProvider({ children }) {
   // device as it moves. Session-only and never persisted — booting into a
   // mode that holds the GPS radio open would be a poor default, and the
   // button is one tap away.
-  const [followLocation, setFollowLocation] = useState(false);
+  const [followLocation, setFollowLocation] = useState(() => EMBED.on && EMBED.car);
   const followLocationRef = useRef(followLocation);
   followLocationRef.current = followLocation;
 
@@ -1837,6 +1838,7 @@ export function AppContextProvider({ children }) {
   // recentre returns to where the user actually is, rather than to wherever
   // they launched the app.
   const handleFollowMove = useCallback((coords) => {
+    if (EMBED.car) noteCarFix();
     setBrowserGeo(coords);
     setMapPosition(coords);
   }, [setMapPosition]);

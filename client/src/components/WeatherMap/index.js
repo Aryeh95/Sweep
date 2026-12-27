@@ -117,6 +117,8 @@ import {
 import MapResizer from "./MapResizer";
 import RadarFocusControl from "./RadarFocusControl";
 import { EMBED } from "~/ui/embed";
+import { carInsets, carRailOffset, onCarChange } from "~/ui/carBridge";
+import CarBridge from "./CarBridge";
 import {
   hasVal,
   panWithRailOffset,
@@ -248,6 +250,19 @@ function useRailOffset() {
   const { desktopRadarMaximized, piRadarMaximized } = useContext(SystemContext);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   useEffect(() => {
+    // Android Auto: the car's panel and buttons cover the map instead of
+    // a rail, and the native side reports by how much.
+    if (EMBED.on && EMBED.car) {
+      const apply = () => {
+        const i = carInsets();
+        document.documentElement.style.setProperty("--c-car-left", `${i.left}px`);
+        document.documentElement.style.setProperty("--c-car-top", `${i.top}px`);
+        const next = carRailOffset(i);
+        setOffset((prev) => (prev.x === next.x && prev.y === next.y ? prev : next));
+      };
+      apply();
+      return onCarChange(apply);
+    }
     // Focus mode hides HeroBand + rail via display:none. Bail with
     // a zero offset so the marker pans to the geometric centre of
     // the now-empty viewport. The flag is also in the dep array so
@@ -1951,6 +1966,9 @@ const WeatherMap = ({ zoom, dark }) => {
         <MapViewTracker onChange={setViewCenter} />
         <ZoomLevelHandler zoomToLevel={zoomToLevel} setZoomToLevel={setZoomToLevel} />
         <ZoomAnchorOffset railOffset={railOffset} />
+        {EMBED.on && EMBED.car && (
+          <CarBridge following={followLocation} toggleFollow={toggleFollowLocation} ageRows={ageRows} />
+        )}
         <MapResizer
           mobileRadarMaximized={mobileRadarMaximized}
           desktopRadarMaximized={desktopRadarMaximized}

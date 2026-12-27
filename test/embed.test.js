@@ -22,7 +22,7 @@ test("options: defaults, bounds and fallbacks", async () => {
   const d = parseEmbed({ pathname: "/embed", search: "" });
   assert.deepEqual(d, {
     on: true, zoom: null, theme: "auto", play: false, lightning: false, tracks: false,
-    alerts: false, satellite: "off", chip: true, pin: true,
+    alerts: false, satellite: "off", chip: true, pin: true, car: false,
   });
   const o = parseEmbed({ pathname: "/embed", search: "?zoom=9.5&theme=DARK&play=1&lightning=true&tracks=yes&alerts=on&satellite=irc&chip=0&pin=false" });
   assert.equal(o.zoom, 9.5);

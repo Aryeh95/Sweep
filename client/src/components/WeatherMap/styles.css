@@ -1310,8 +1310,9 @@
 /* Embed (ui/embed.js): no zoom stack or focus toggle above it, and a
  * dashboard tile is small — tuck the chip into the corner. */
 :global(.ambientRoot[data-layout="embed"]) .frame-age {
-  top: 8px;
-  left: 8px;
+  /* --c-car-*: what the car's own panel covers (Android Auto only). */
+  top: calc(8px + var(--c-car-top, 0px));
+  left: calc(8px + var(--c-car-left, 0px));
   font-size: 0.85em;
   /* See-through on a dashboard tile, where the map is small and the chip
    * would otherwise hide a corner of it. No backdrop blur: the radar

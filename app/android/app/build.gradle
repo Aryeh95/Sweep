@@ -66,6 +66,19 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // Android Auto TEST build (docs/android-auto.md). Its code, manifest
+        // entries and dependencies live in src/cartest only, so the normal
+        // release APK is unaffected. A different application id installs it
+        // BESIDE the real app, and the debug key means it needs no secrets.
+        cartest {
+            initWith debug
+            applicationIdSuffix ".cartest"
+            versionNameSuffix "-cartest1"
+            matchingFallbacks = ['debug']
+        }
+    }
+    testOptions {
+        unitTests.includeAndroidResources = true
     }
 }
 
@@ -85,6 +98,12 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+
+    cartestImplementation "androidx.car.app:app:$androidxCarAppVersion"
+    cartestImplementation "androidx.car.app:app-projected:$androidxCarAppVersion"
+    cartestImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    testCartestImplementation "androidx.car.app:app-testing:$androidxCarAppVersion"
+    testCartestImplementation "org.robolectric:robolectric:$robolectricVersion"
 }
 
 apply from: 'capacitor.build.gradle'

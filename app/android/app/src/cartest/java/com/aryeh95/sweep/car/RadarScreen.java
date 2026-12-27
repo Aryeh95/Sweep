@@ -1,0 +1,116 @@
+package com.aryeh95.sweep.car;
+
+import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
+import static android.Manifest.permission.ACCESS_FINE_LOCATION;
+
+import android.content.pm.PackageManager;
+
+import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
+import androidx.car.app.AppManager;
+import androidx.car.app.CarContext;
+import androidx.car.app.Screen;
+import androidx.car.app.model.Action;
+import androidx.car.app.model.ActionStrip;
+import androidx.car.app.model.CarIcon;
+import androidx.car.app.model.Header;
+import androidx.car.app.model.Pane;
+import androidx.car.app.model.PaneTemplate;
+import androidx.car.app.model.Row;
+import androidx.car.app.model.Template;
+import androidx.car.app.navigation.model.MapController;
+import androidx.car.app.navigation.model.MapWithContentTemplate;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.IconCompat;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
+
+import com.aryeh95.sweep.R;
+
+import java.util.Arrays;
+
+/** The one screen of the test build: live radar map plus a status panel. */
+final class RadarScreen extends Screen implements DefaultLifecycleObserver {
+    private final CarStatus status = new CarStatus();
+    private final RadarSurface surface;
+    private String shown = "";
+
+    RadarScreen(@NonNull CarContext context) {
+        super(context);
+        status.locationGranted = hasLocation();
+        surface = new RadarSurface(context, status, this::refresh);
+        getLifecycle().addObserver(this);
+    }
+
+    @Override
+    public void onCreate(@NonNull LifecycleOwner owner) {
+        getCarContext().getCarService(AppManager.class).setSurfaceCallback(surface);
+        if (!status.locationGranted) {
+            getCarContext().requestPermissions(
+                    Arrays.asList(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION),
+                    ContextCompat.getMainExecutor(getCarContext()),
+                    (granted, rejected) -> {
+                        status.locationGranted = hasLocation();
+                        if (status.locationGranted) surface.recenter();
+                        refresh();
+                    });
+        }
+    }
+
+    @Override
+    public void onDestroy(@NonNull LifecycleOwner owner) {
+        surface.release();
+    }
+
+    /** Re-send the template only when its words change: hosts limit refreshes. */
+    private void refresh() {
+        String next = status.radarLine() + "\n" + status.locationLine();
+        if (next.equals(shown)) return;
+        invalidate();
+    }
+
+    private boolean hasLocation() {
+        return ContextCompat.checkSelfPermission(getCarContext(), ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(getCarContext(), ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @NonNull
+    @Override
+    public Template onGetTemplate() {
+        String radar = status.radarLine();
+        String location = status.locationLine();
+        shown = radar + "\n" + location;
+        Pane pane = new Pane.Builder()
+                .addRow(new Row.Builder().setTitle("Radar").addText(radar).build())
+                .addRow(new Row.Builder().setTitle("Location").addText(location).build())
+                .build();
+        PaneTemplate content = new PaneTemplate.Builder(pane)
+                .setHeader(new Header.Builder()
+                        .setTitle("Sweep")
+                        .setStartHeaderAction(Action.APP_ICON)
+                        .build())
+                .build();
+        ActionStrip mapActions = new ActionStrip.Builder()
+                .addAction(Action.PAN)
+                .addAction(button(R.drawable.ic_car_recenter, surface::recenter))
+                .addAction(button(R.drawable.ic_car_plus, surface::zoomIn))
+                .addAction(button(R.drawable.ic_car_minus, surface::zoomOut))
+                .build();
+        return new MapWithContentTemplate.Builder()
+                .setContentTemplate(content)
+                .setMapController(new MapController.Builder()
+                        .setMapActionStrip(mapActions)
+                        .build())
+                .build();
+    }
+
+    private Action button(@DrawableRes int icon, Runnable onClick) {
+        return new Action.Builder()
+                .setIcon(new CarIcon.Builder(
+                        IconCompat.createWithResource(getCarContext(), icon)).build())
+                .setOnClickListener(onClick::run)
+                .build();
+    }
+}
