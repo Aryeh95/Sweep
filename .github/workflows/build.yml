@@ -116,9 +116,9 @@ jobs:
     needs: bundle
     if: >-
       !cancelled() && (needs.bundle.result == 'success' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/claude/android-auto-test'))
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/android-auto-test'))
     env:
-      CAR_BUILD: ${{ github.ref == 'refs/heads/claude/android-auto-test' }}
+      CAR_BUILD: ${{ github.ref == 'refs/heads/android-auto-test' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

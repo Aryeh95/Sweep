@@ -45,7 +45,7 @@ doesn't establish eligibility on a vehicle head unit.
 
 ## Signed in-place test
 
-Dispatch Build on `claude/android-auto-test` to build a non-debuggable
+Dispatch Build on `android-auto-test` to build a non-debuggable
 `com.aryeh95.sweep` APK with `-PcarRelease` and the repository signing key.
 The branch run skips kiosk and release publishing. Verify the APK signing
 certificate against the installed app before using `adb install -r`.
