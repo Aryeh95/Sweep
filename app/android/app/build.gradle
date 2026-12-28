@@ -68,7 +68,7 @@ android {
         release {
             if (carRelease) {
                 manifestPlaceholders = [carLabel: "Sweep"]
-                versionNameSuffix "-auto3"
+                versionNameSuffix "-auto4"
             }
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
@@ -89,7 +89,7 @@ android {
             // Opt in locally when another developer's debug key owns .cartest.
             def preview = project.hasProperty("drivePreview")
             applicationIdSuffix preview ? ".drivepreview" : ".cartest"
-            versionNameSuffix "-cartest3"
+            versionNameSuffix "-cartest4"
             if (preview) manifestPlaceholders = [carLabel: "Sweep Drive"]
             else manifestPlaceholders = [carLabel: "Sweep Auto Test"]
             matchingFallbacks = ['debug']

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- client/src/favicon.svg without its tile, sized so the outer ring sits
+     inside the 66dp circle every launcher mask keeps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.54" android:scaleY="0.54"
+        android:translateX="19.44" android:translateY="19.44">
+        <path android:pathData="M44,64a20,20 0 1,0 40,0a20,20 0 1,0 -40,0z" android:strokeColor="#FF2DB84A" android:strokeWidth="2" />
+        <path android:pathData="M24,64a40,40 0 1,0 80,0a40,40 0 1,0 -80,0z" android:strokeColor="#FF2DB84A" android:strokeWidth="2" />
+        <path android:pathData="M4,64a60,60 0 1,0 120,0a60,60 0 1,0 -120,0z" android:strokeColor="#FF2DB84A" android:strokeWidth="2" />
+        <path android:pathData="M4,64H124M64,4V124" android:strokeColor="#FF2DB84A" android:strokeWidth="2" />
+        <path android:pathData="M21,21L107,107M107,21L21,107" android:strokeColor="#FF2DB84A" android:strokeWidth="1.5" />
+        <path android:pathData="M64,64L26,111A60,60 0 0,1 19,90Z" android:fillColor="#FF00FF44" android:fillAlpha="0.22" />
+        <path android:pathData="M30,92a12,9 0 1,0 24,0a12,9 0 1,0 -24,0z" android:fillColor="#FF00EE44" android:fillAlpha="0.95" />
+        <path android:pathData="M17,96a7,5 0 1,0 14,0a7,5 0 1,0 -14,0z" android:fillColor="#FF00EE44" android:fillAlpha="0.85" />
+        <path android:pathData="M25,78a8,6 0 1,0 16,0a8,6 0 1,0 -16,0z" android:fillColor="#FFFFDD00" android:fillAlpha="0.95" />
+        <path android:pathData="M31,88a7,5 0 1,0 14,0a7,5 0 1,0 -14,0z" android:fillColor="#FFFF8800" android:fillAlpha="0.98" />
+        <path android:pathData="M17,82a5,4 0 1,0 10,0a5,4 0 1,0 -10,0z" android:fillColor="#FFFF3300" android:fillAlpha="0.92" />
+        <path android:pathData="M64,64L19,90" android:strokeColor="#FF00FF55" android:strokeWidth="2.5" android:strokeLineCap="round" />
+        <path android:pathData="M61,64a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z" android:fillColor="#FF00FF55" android:fillAlpha="1" />
+    </group>
+</vector>

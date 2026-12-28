@@ -67,6 +67,16 @@ public class CarScreenTest {
         Pane pane = ((PaneTemplate) t.getContentTemplate()).getPane();
         assertEquals(1, pane.getRows().size());
         assertEquals(2, t.getActionStrip().getActions().size());
+        // Pan is a standard action and cannot carry flags; everything else stays.
+        for (androidx.car.app.model.Action a : t.getMapController().getMapActionStrip().getActions()) {
+            if (a.getType() == androidx.car.app.model.Action.TYPE_CUSTOM) {
+                assertEquals(androidx.car.app.model.Action.FLAG_IS_PERSISTENT, a.getFlags());
+            }
+        }
+        for (androidx.car.app.model.Action a : t.getActionStrip().getActions()) {
+            assertEquals(androidx.car.app.model.Action.FLAG_IS_PERSISTENT, a.getFlags());
+        }
+        assertEquals("Local", t.getActionStrip().getActions().get(1).getTitle().toString());
         controller.moveToState(Lifecycle.State.DESTROYED);
     }
 
@@ -76,8 +86,9 @@ public class CarScreenTest {
         LayerScreen layers = new LayerScreen(car, () -> { });
         androidx.car.app.model.ListTemplate template =
                 (androidx.car.app.model.ListTemplate) layers.onGetTemplate();
-        assertEquals(4, template.getSingleList().getItems().size());
-        for (androidx.car.app.model.Item item : template.getSingleList().getItems()) {
+        assertEquals(5, template.getSingleList().getItems().size());
+        assertEquals(1, LayerScreen.strength(car));
+        for (androidx.car.app.model.Item item : template.getSingleList().getItems().subList(0, 4)) {
             org.junit.Assert.assertNotNull(((androidx.car.app.model.Row) item).getToggle());
         }
     }

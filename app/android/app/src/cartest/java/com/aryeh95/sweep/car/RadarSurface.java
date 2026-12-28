@@ -190,6 +190,7 @@ final class RadarSurface implements SurfaceCallback {
                 + prefs.getBoolean("tracks", false) + ","
                 + prefs.getBoolean("lightning", false) + ","
                 + prefs.getBoolean("precip", false) + ")");
+        call("setRadarStrength(" + LayerScreen.strength(context) + ")");
     }
 
     void switchScale() {

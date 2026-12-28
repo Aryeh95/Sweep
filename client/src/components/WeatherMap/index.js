@@ -117,7 +117,7 @@ import {
 import MapResizer from "./MapResizer";
 import RadarFocusControl from "./RadarFocusControl";
 import { EMBED } from "~/ui/embed";
-import { driveStation, carInsets, carRailOffset, onCarChange } from "~/ui/carBridge";
+import { driveStation, carInsets, carRadarOpacity, carRailOffset, onCarChange } from "~/ui/carBridge";
 import CarBridge from "./CarBridge";
 import {
   hasVal,
@@ -1170,7 +1170,11 @@ const WeatherMap = ({ zoom, dark }) => {
   // radar-opacity preference so the fade never overrides their setting.
   // The ramp itself is computed further down, once it is known whether the
   // single-site layer is actually painting anything.
-  const iemBaseOpacity = EMBED.car ? (dark ? 0.65 : 0.77) : (dark ? radarOpacityDark : radarOpacityLight);
+  const [, repaintForCar] = useState(0);
+  useEffect(() => (EMBED.on && EMBED.car
+    ? onCarChange(() => repaintForCar(carRadarOpacity(false)))
+    : undefined), []);
+  const iemBaseOpacity = EMBED.car ? carRadarOpacity(dark) : (dark ? radarOpacityDark : radarOpacityLight);
 
   // Mount gating comes from the same module as the opacity ramp, so a
   // layer is never mounted at opacity 0 (wasted tile fetches) nor

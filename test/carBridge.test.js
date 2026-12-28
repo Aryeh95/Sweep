@@ -70,7 +70,7 @@ test("car heading accepts true north, rejects stationary noise and ignores poor 
 });
 
 test("drive card only describes radar, flags stale secondary data and toggles regional scale", async () => {
-  const { carRadarStatus, carScale } = await load();
+  const { carRadarStatus, carScales } = await load();
   const now = 3600000;
   const tracks = { key: "tracks", label: "Tracks", epoch: now };
   const site = { key: "site", label: "LWX", epoch: now - 120000 };
@@ -79,8 +79,17 @@ test("drive card only describes radar, flags stale secondary data and toggles re
   assert.deepEqual(carRadarStatus([site, mosaic, tracks], now),
     { overlayDelay: "", source: "LWX", ageMin: 2, stale: true, secondary: "Mosaic · 13 min ago" });
   assert.equal(carRadarStatus([site, { ...tracks, sourceStale: true }], now).overlayDelay, "Tracks");
-  assert.equal(carScale(8), 7);
-  assert.equal(carScale(7), 10);
+  const scales = carScales();
+  assert.equal(scales.next(8), 7);
+  assert.equal(scales.next(7), 10);
+  // Each side comes back to the zoom last used there.
+  scales.note(11.4);
+  scales.note(5.5);
+  assert.equal(scales.next(5.5), 11.4);
+  assert.equal(scales.next(11.4), 5.5);
+  // 8 is on the boundary: remembering it would make the button do nothing visible.
+  scales.note(8);
+  assert.equal(scales.next(5.5), 11.4);
 });
 
 test("a held pin takes no fixes, and the first one after resuming is committed", async () => {
@@ -93,4 +102,16 @@ test("a held pin takes no fixes, and the first one after resuming is committed",
   assert.equal(shouldCommit(null, a, true), true);
   assert.equal(shouldCommit(a, near, true), false);
   assert.equal(shouldCommit(a, far, true), true);
+});
+
+test("radar strength: medium by default, three steps, nonsense falls back to medium", async () => {
+  const { carRadarOpacity, setCarRadarStrength } = await load();
+  assert.equal(carRadarOpacity(false), 0.55);
+  setCarRadarStrength(0);
+  const light = carRadarOpacity(false);
+  setCarRadarStrength(2);
+  assert.ok(light < 0.55 && carRadarOpacity(false) > 0.55);
+  assert.ok(carRadarOpacity(true) < carRadarOpacity(false));
+  setCarRadarStrength(9);
+  assert.equal(carRadarOpacity(false), 0.55);
 });

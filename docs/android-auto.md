@@ -7,11 +7,14 @@ doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
 
 ## Driving controls
 
-- Tap the map for Layers, zoom and recenter. Larger panes also offer a
-  Local/Regional shortcut. The host may collapse the status card on narrow
+- Layers, zoom and recenter are marked persistent, so the car should keep
+  them on screen. If it hides them anyway, tap the map. Larger panes also
+  offer a Local/Regional button: it names the current view, and each side
+  returns to the zoom last used there. The host may collapse the status card on narrow
   screens, where a small label keeps the primary scan age visible.
 - The Layers menu saves weather warnings, storm tracks, lightning and
-  precipitation type separately from phone preferences.
+  precipitation type separately from phone preferences. Radar strength
+  steps through Light, Medium (default) and Strong.
 - The arrow turns blue with a usable GPS course. Gray means course unknown.
   After 45 seconds without a good position the arrow disappears. It keeps
   updating after a pan, when the map no longer follows it.

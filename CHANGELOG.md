@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed (2026-12-27, Android Auto test build)
 - **The car arrow no longer disappears after panning.** Panning leaves follow mode, which also closed the GPS watch, so the arrow vanished 45 s later and the panel said "Not following". In the car the watch now stays open after a pan; only the map stops moving. The phone app and kiosk still close it with follow mode.
 - **Recenter in the car goes straight to the car.** It first swung to where the pan began, or to the launch IP lookup's guess when that had answered last, until the next GPS fix. It now uses the latest fix.
+- **The Local/Regional button names the view on screen** instead of the one a tap leads to, and each side returns to the zoom last used there rather than a fixed one.
+- **Radar strength in the car's Layers menu** (Light / Medium / Strong, default Medium). The old fixed opacity, now Strong, hid town names and roads under widespread rain.
+- **Car buttons are marked persistent**, so Android Auto should stop hiding them after a few seconds.
+- **The Android app has Sweep's radar icon** instead of the Capacitor template's logo (launcher, Android Auto, all builds).
 - **The branch build also produces a signed app bundle** (`.aab`) for Google Play.
 
 ### Added (2026-12-27, experimental)

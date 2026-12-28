@@ -51,6 +51,28 @@ export const carInsets = () => insets;
  */
 export const carRailOffset = (i) => ({ x: i.right - i.left, y: i.top - i.bottom });
 
+// How strongly the radar covers the map: [light map, dark map] opacity.
+// Strong was the only setting until 2026-12-28; over widespread rain it
+// hid town names and roads.
+const RADAR_STRENGTHS = [[0.4, 0.38], [0.55, 0.5], [0.77, 0.65]];
+let strength = 1;
+
+/**
+ * Choose the radar strength (Layers menu on the car screen).
+ *
+ * @param {Number} level 0 light, 1 medium, 2 strong; anything else is medium
+ */
+export function setCarRadarStrength(level) {
+  strength = RADAR_STRENGTHS[level] ? level : 1;
+  notify();
+}
+
+/**
+ * @param {Boolean} dark dark basemap
+ * @returns {Number} radar opacity for the chosen strength
+ */
+export const carRadarOpacity = (dark) => RADAR_STRENGTHS[strength][dark ? 1 : 0];
+
 /** Record that a real GPS fix has arrived. */
 export function noteCarFix() {
   if (hasFix) return;
@@ -102,10 +124,23 @@ export const publishPosition = (coords) => {
 };
 
 /**
- * @param {number} zoom Current map zoom.
- * @returns {number} Target scale.
+ * Zoom for the Local/Regional button. Each side returns to the zoom last
+ * used there, within the range where the two views are clearly different.
+ *
+ * @returns {{note: Function, next: Function}} `note(zoom)` records a settled
+ *   zoom, `next(zoom)` gives the zoom on the other side
  */
-export const carScale = (zoom) => zoom < 8 ? 10 : 7;
+export function carScales() {
+  let local = 10;
+  let regional = 7;
+  return {
+    note: (zoom) => {
+      if (zoom >= 9) local = zoom;
+      else if (zoom <= 7) regional = zoom;
+    },
+    next: (zoom) => (zoom < 8 ? local : regional),
+  };
+}
 
 /**
  * @param {Array} rows Visible radar layers.

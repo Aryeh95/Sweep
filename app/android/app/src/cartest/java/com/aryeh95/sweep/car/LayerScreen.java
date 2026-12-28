@@ -26,6 +26,27 @@ final class LayerScreen extends Screen {
         return car.getSharedPreferences("sweep_drive", 0);
     }
 
+    private static final String[] STRENGTHS = {"Light", "Medium", "Strong"};
+
+    /** Index into STRENGTHS; carBridge.js holds the matching opacities. */
+    static int strength(CarContext car) {
+        int saved = prefs(car).getInt("strength", 1);
+        return saved >= 0 && saved < STRENGTHS.length ? saved : 1;
+    }
+
+    /** One tap steps to the next strength, so there is no second screen. */
+    private Row strengthRow() {
+        int now = strength(getCarContext());
+        return new Row.Builder().setTitle("Radar strength")
+                .addText(STRENGTHS[now] + " · tap to change")
+                .setOnClickListener(() -> {
+                    prefs(getCarContext()).edit()
+                            .putInt("strength", (now + 1) % STRENGTHS.length).apply();
+                    changed.run();
+                    invalidate();
+                }).build();
+    }
+
     private Row option(String key, String title, boolean initial) {
         SharedPreferences prefs = prefs(getCarContext());
         Toggle toggle = new Toggle.Builder(checked -> {
@@ -44,6 +65,7 @@ final class LayerScreen extends Screen {
                 .addItem(option("tracks", "Storm tracks", false))
                 .addItem(option("lightning", "Lightning", false))
                 .addItem(option("precip", "Rain, snow & ice", false))
+                .addItem(strengthRow())
                 .build();
         return new ListTemplate.Builder()
                 .setHeader(new Header.Builder().setTitle("Radar layers")

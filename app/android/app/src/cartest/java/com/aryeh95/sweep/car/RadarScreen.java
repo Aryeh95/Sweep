@@ -85,8 +85,11 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
         if (!detail.isEmpty()) row.addText(detail);
         Pane pane = new Pane.Builder().addRow(row.build()).build();
         PaneTemplate content = new PaneTemplate.Builder(pane).build();
+        // Names the view on screen, not the one a tap leads to: read as a
+        // status, "Regional" over a close-up looked like the wrong view.
         Action scale = new Action.Builder()
-                .setTitle(status.regional ? "Local" : "Regional")
+                .setTitle(status.regional ? "Regional" : "Local")
+                .setFlags(Action.FLAG_IS_PERSISTENT)
                 .setOnClickListener(surface::switchScale)
                 .build();
         ActionStrip mapActions = new ActionStrip.Builder()
@@ -98,6 +101,7 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
         Action layers = new Action.Builder()
                 .setIcon(new CarIcon.Builder(IconCompat.createWithResource(
                         getCarContext(), R.drawable.ic_car_layers)).build())
+                .setFlags(Action.FLAG_IS_PERSISTENT)
                 .setOnClickListener(() -> getScreenManager().push(
                         new LayerScreen(getCarContext(), surface::sendLayers)))
                 .build();
@@ -117,8 +121,10 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
         surface.sendTheme();
     }
 
+    /** Persistent: the car otherwise hides map buttons after a few seconds. */
     private Action button(@DrawableRes int icon, Runnable onClick) {
         return new Action.Builder()
+                .setFlags(Action.FLAG_IS_PERSISTENT)
                 .setIcon(new CarIcon.Builder(
                         IconCompat.createWithResource(getCarContext(), icon)).build())
                 .setOnClickListener(onClick::run)

@@ -3,8 +3,8 @@ import PropTypes from "prop-types";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
 import { panWithRailOffset } from "./geometry";
-import { carHasFix, onCarChange, pinchZoom, setCarInsets, carInsets, carRailOffset,
-  carScale, carRadarStatus, observePosition, currentFix } from "~/ui/carBridge";
+import { carHasFix, onCarChange, pinchZoom, setCarInsets, setCarRadarStrength, carInsets, carRailOffset,
+  carScales, carRadarStatus, observePosition, currentFix } from "~/ui/carBridge";
 
 const STATUS_MS = 15 * 1000;
 
@@ -75,6 +75,8 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
         ...carRadarStatus(latest.current.ageRows || [], Date.now()),
       }));
     };
+    const scales = carScales();
+    const onZoom = () => { scales.note(map.getZoom()); report(); };
     const zoom = (level) => {
       const size = map.getSize();
       const offset = carRailOffset(carInsets());
@@ -85,13 +87,14 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
         showWeatherAlerts: warnings, showStormTracks: tracks, showLightning: lightning,
         radarProduct: precip ? "PTYPE" : "N0B",
       }),
+      setRadarStrength: setCarRadarStrength,
       pan: (dx, dy) => { release(); map.panBy([dx, dy], { animate: false }); },
       pinch: (x, y, factor) => {
         map.setZoomAround(L.point(x, y), pinchZoom(map.getZoom(), factor), { animate: false });
       },
       zoomIn: () => zoom(pinchZoom(map.getZoom(), 2)),
       zoomOut: () => zoom(pinchZoom(map.getZoom(), 0.5)),
-      switchScale: () => zoom(carScale(map.getZoom())),
+      switchScale: () => zoom(scales.next(map.getZoom())),
       setDark: (dark) => latest.current.setDark(Boolean(dark)),
       recenter: () => {
         releasing = false;
@@ -105,7 +108,7 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
     };
     window.SweepCarHost?.onReady();
     const id = setInterval(report, STATUS_MS);
-    map.on("zoomend", report);
+    map.on("zoomend", onZoom);
     const resize = () => {
       if (!latest.current.following) return;
       const fix = currentFix();
@@ -114,7 +117,7 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
     };
     map.on("resize", resize);
     const off = onCarChange(report);
-    return () => { map.off("resize", resize); map.off("zoomend", report); clearInterval(id); off(); delete window.sweepCar; };
+    return () => { map.off("resize", resize); map.off("zoomend", onZoom); clearInterval(id); off(); delete window.sweepCar; };
   }, [map]);
 
   const rowKey = (ageRows || []).map((r) => `${r.label}:${r.epoch}:${r.sourceStale}`).join("|");
