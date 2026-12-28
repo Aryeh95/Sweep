@@ -223,7 +223,7 @@ jobs:
           if [ "$CAR_BUILD" = true ]; then flags+=(-PcarRelease); fi
           ./gradlew "${flags[@]}" assembleRelease -q
           VERSION=$(sed -n 's/^[[:space:]]*versionName "\(.*\)"/\1/p' app/build.gradle | head -1)
-          if [ "$CAR_BUILD" = true ]; then VERSION="${VERSION}-auto6"; fi
+          if [ "$CAR_BUILD" = true ]; then VERSION="${VERSION}-auto7"; fi
           echo "version=$VERSION" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/release/app-release.apk "Sweep-${VERSION}.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)

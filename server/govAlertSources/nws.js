@@ -271,7 +271,7 @@ async function mapInBatches(items, limit, fn) {
  * @param {Array<{alert: Object, feature: Object}>} pairs
  * @returns {Promise<void>} mutates each pair's `alert.geometry` in place
  */
-async function enrichGeometries(pairs, showTest = false) {
+async function enrichGeometries(pairs, showTest = false, onIncomplete, onPolygons) {
   try {
     await Promise.all(pairs.map(async ({ alert, feature }) => {
       if (alert.geometry) return;
@@ -289,13 +289,18 @@ async function enrichGeometries(pairs, showTest = false) {
       const geometries = await mapInBatches(
         zoneUrls, MAX_ZONE_CONCURRENCY, (url) => getZoneGeometry(url).catch(() => null),
       );
+      if (geometries.some((g) => !g)) onIncomplete?.();
       const merged = mergeAsMultiPolygon(geometries);
-      if (merged) alert.geometry = merged;
+      if (merged) {
+        alert.geometry = merged;
+        onPolygons?.([alert]);
+      }
     }));
   } catch (err) {
     // Defensive — the inner per-zone fetches already catch individually,
     // so this only trips on a truly unexpected runtime error. Continue
     // with whatever geometries resolved before the throw.
+    onIncomplete?.();
     console.warn("[nws] zone-geometry enrichment failed:", err.message);
   }
 }
@@ -335,7 +340,7 @@ setInterval(() => {
  * @param {Number} lon
  * @returns {Promise<String|null>}
  */
-async function resolveState(lat, lon) {
+async function resolveState(lat, lon, onIncomplete) {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const cached = stateCache.get(key);
   if (cached && Date.now() < cached.expiresAt) return cached.state;
@@ -353,6 +358,7 @@ async function resolveState(lat, lon) {
       stateCache.set(key, { state: null, expiresAt: Date.now() + STATE_TTL_MS });
       return null;
     }
+    onIncomplete?.();
     return null; // transient — don't cache, allow a later retry
   }
 }
@@ -395,10 +401,10 @@ function circleBboxCorners(lat, lon, radiusKm) {
  * @param {Number} radiusKm
  * @returns {Promise<Array<String>>}
  */
-async function resolveStatesForCircle(lat, lon, radiusKm) {
+async function resolveStatesForCircle(lat, lon, radiusKm, onIncomplete) {
   const corners = circleBboxCorners(lat, lon, radiusKm);
   const states = await Promise.all(
-    corners.map(([la, lo]) => resolveState(la, lo).catch(() => null)),
+    corners.map(([la, lo]) => resolveState(la, lo, onIncomplete).catch(() => { onIncomplete?.(); return null; })),
   );
   return [...new Set(states.filter(Boolean))];
 }
@@ -415,12 +421,14 @@ async function resolveStatesForCircle(lat, lon, radiusKm) {
  *   tryAlerts). Cached separately per showTest.
  * @returns {Promise<Array<Object>>}
  */
-async function fetchAlertsForArea(area, { showTest = false } = {}) {
+async function fetchAlertsForArea(area, { showTest = false, onPolygons, onIncomplete } = {}) {
   const cacheK = `${area}${showTest ? "|t" : ""}`;
   const cached = areaCache.get(cacheK);
   if (cached && Date.now() < cached.expiresAt) {
     const nowMs = Date.now();
-    return cached.alerts.filter((a) => !isExpiredAlert(a, nowMs));
+    const active = cached.alerts.filter((a) => !isExpiredAlert(a, nowMs));
+    onPolygons?.(active);
+    return active;
   }
 
   let resp;
@@ -430,6 +438,7 @@ async function fetchAlertsForArea(area, { showTest = false } = {}) {
       { timeout: TIMEOUT_MS, headers: { "User-Agent": USER_AGENT, "Accept": "application/geo+json" } },
     );
   } catch (err) {
+    onIncomplete?.();
     recordServiceCall(SERVICE_NAME, err?.response?.status || 500, `area ${area} fetch failed`);
     return [];
   }
@@ -441,9 +450,14 @@ async function fetchAlertsForArea(area, { showTest = false } = {}) {
     const n = normalize(f);
     if (n && !isExpiredAlert(n, nowMs)) pairs.push({ alert: n, feature: f });
   }
-  await enrichGeometries(pairs, showTest);
+  // A storm polygon can be drawn immediately, even while unrelated
+  // forecast-zone boundaries are still downloading.
   const alerts = pairs.map((p) => p.alert);
-  areaCache.set(cacheK, { alerts, expiresAt: Date.now() + CACHE_TTL_MS });
+  if (onPolygons) onPolygons(alerts.filter((a) => a.geometry));
+  let complete = true;
+  await enrichGeometries(pairs, showTest, () => { complete = false; }, onPolygons);
+  if (complete) areaCache.set(cacheK, { alerts, expiresAt: Date.now() + CACHE_TTL_MS });
+  else onIncomplete?.();
   const withGeom = alerts.filter((a) => a.geometry).length;
   recordServiceCall(SERVICE_NAME, 200, `${alerts.length} alert(s) in ${area} (${withGeom} with geometry)`);
   increment("nws", "alerts");

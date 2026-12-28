@@ -171,41 +171,38 @@ async function getWeatherAlerts(req, res) {
  * @param {Boolean} [opts.showTest] include test/exercise alerts (default false).
  *   This path draws the map-overlay polygons — without this gate a test alert's
  *   coast-wide geometry would paint even for remote viewers.
- * @returns {Promise<{alerts: Array<Object>, residualCount: Number}>}
+ * @param {Function} [opts.onAlertBatch] send drawable batches to the car while other zones load
+ * @returns {Promise<{alerts: Array<Object>, residualCount: Number, incomplete?: Boolean}>}
  */
-async function getNearbyAlertsAt(lat, lon, radiusKm, { showTest = false } = {}) {
-  const collected = [];
+async function getNearbyAlertsAt(lat, lon, radiusKm, { showTest = false, onAlertBatch } = {}) {
+  let incomplete = false;
+  const failed = () => { incomplete = true; };
+  const select = (alerts) => selectNearby(alerts, lat, lon, radiusKm, showTest);
+  // Only the in-process Android Auto adapter receives incremental results.
+  // Apply the exact same radius, expiry and test filters as the final reply.
+  const publish = onAlertBatch && ((batch) => {
+    const { alerts } = select(batch);
+    if (alerts.length) onAlertBatch(alerts);
+  });
+  const states = await sources.nws.resolveStatesForCircle(lat, lon, radiusKm, failed)
+    .catch(() => { failed(); return []; });
+  const batches = await Promise.all(states.map((area) =>
+    sources.nws.fetchAlertsForArea(area, {
+      showTest, onPolygons: publish, onIncomplete: failed,
+    }).catch(() => { failed(); return []; }),
+  ));
+  const ca = await sources.eccc.fetchAllNormalized(lat, lon, failed).catch(() => { failed(); return []; });
+  const result = select(batches.flat().concat(ca));
+  if (incomplete) result.incomplete = true;
+  return result;
+}
 
-  // US — fetch by the state(s) the circle's bbox corners land in.
-  let states = [];
-  try {
-    states = await sources.nws.resolveStatesForCircle(lat, lon, radiusKm);
-  } catch {
-    states = [];
-  }
-  if (states.length) {
-    const perState = await Promise.all(
-      states.map((s) => sources.nws.fetchAlertsForArea(s, { showTest }).catch(() => [])),
-    );
-    for (const arr of perState) if (Array.isArray(arr)) collected.push(...arr);
-  }
-
-  // Canada — the (cached) feed for the circle's grid cell, whose bbox
-  // covers the maximum nearby radius; the circle filter below culls
-  // anything actually too far, so this naturally covers a US point
-  // near the border without any extra coverage logic.
-  try {
-    const ca = await sources.eccc.fetchAllNormalized(lat, lon);
-    if (Array.isArray(ca)) collected.push(...ca);
-  } catch {
-    /* best-effort — one source failing must not blank the other */
-  }
-
+function selectNearby(collected, lat, lon, radiusKm, showTest) {
   // De-dupe: a state-line alert can surface once per queried state.
   const byId = new Map();
   for (const a of collected) {
     const k = a.id || `${a.source}|${a.eventType}|${a.areaDesc}|${a.expiresAt}`;
-    if (!byId.has(k)) byId.set(k, a);
+    if (!byId.has(k) || (!byId.get(k).geometry && a.geometry)) byId.set(k, a);
   }
   const unique = filterExpiredAlerts(filterTestAlerts([...byId.values()], showTest));
 
@@ -242,9 +239,9 @@ async function getNearbyAlerts(req, res) {
 
   // Same localhost-only opt-in as getWeatherAlerts (see that handler).
   const showTest = req.isLocal && req.query.showTest === "1";
-  const result = await getNearbyAlertsAt(lat, lon, radiusKm, { showTest });
+  const result = await getNearbyAlertsAt(lat, lon, radiusKm, { showTest, onAlertBatch: req.onAlertBatch });
 
-  res.set("Cache-Control", showTest ? "private, max-age=0, no-store" : "public, max-age=300");
+  res.set("Cache-Control", showTest || result.incomplete ? "private, max-age=0, no-store" : "public, max-age=300");
   return res.status(200).json({ ...result, radiusKm }).end();
 }
 

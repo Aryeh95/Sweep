@@ -158,9 +158,10 @@ const STUBS = {
  * @param {object} query parsed query parameters
  * @param {string} [method] HTTP method, uppercase
  * @param {*} [body] parsed request body, for writes
+ * @param {Function} [onAlertBatch] optional car alert progress callback
  * @returns {Promise<{status: Number, body: *}>} what the server would have sent
  */
-export async function handleApi(pathname, query, method = "GET", body = undefined) {
+export async function handleApi(pathname, query, method = "GET", body = undefined, onAlertBatch = undefined) {
   const stub = STUBS[pathname];
   if (stub) return stub();
 
@@ -172,7 +173,7 @@ export async function handleApi(pathname, query, method = "GET", body = undefine
   // `isLocal: true` for the same reason the stub reports it — the device owns
   // its settings. It also un-gates the gov-alert test-alert opt-in, which is
   // a per-device display preference.
-  const req = { query: query || {}, params: {}, body, isLocal: true };
+  const req = { query: query || {}, params: {}, body, isLocal: true, onAlertBatch };
   const res = makeRes();
   await handler(req, res);
   return { status: res.out.statusCode, body: res.out.body };

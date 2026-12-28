@@ -62,7 +62,7 @@ export default function installStandaloneApi() {
     let status;
     let body;
     try {
-      const apiPromise = handleApi(path, query, method, payload);
+      const apiPromise = handleApi(path, query, method, payload, config.onAlertBatch);
       ({ status, body } = signal
         ? await Promise.race([
           apiPromise,

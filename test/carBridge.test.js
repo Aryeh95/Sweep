@@ -173,3 +173,26 @@ test("watch and warning toggles independently select all hazard families", async
   assert.deepEqual(selected(true, true), events.slice(0, 4));
   assert.ok(driveAlertLayers("Tornado Watch", [{}])[0].dashArray);
 });
+
+test("driving map separates streets from radar and keeps labels and shields upright", async () => {
+  const { driveStyle } = await import("../client/src/ui/driveStyle.js");
+  const symbol = { type: "symbol", layout: { "text-field": "{name}", "text-rotation-alignment": "map" } };
+  const style = { sources: { openmaptiles: {} }, layers: [
+    { ...symbol, id: "label_city", "source-layer": "place" },
+    { ...symbol, id: "highway-name-major" },
+    { ...symbol, id: "highway-shield-us-interstate", "source-layer": "transportation_name" },
+    { ...symbol, id: "poi", "source-layer": "poi" },
+  ] };
+  for (const dark of [true, false]) {
+    const layer = (id, front = true) => driveStyle(style, dark, front).layers.find((l) => l.id === id);
+    assert.equal(layer("label_city").layout["text-rotation-alignment"], "viewport");
+    assert.equal(layer("highway-name-major").layout["text-rotation-alignment"], "map");
+    assert.equal(layer("highway-shield-us-interstate").layout["icon-rotation-alignment"], "viewport");
+    assert.equal(layer("poi"), undefined);
+    assert.equal(layer("streets"), undefined);
+    assert.equal(layer("interstate", false), undefined);
+    assert.ok(layer("streets", false).minzoom > layer("secondary", false).minzoom);
+    assert.notEqual(layer("primary").paint["line-color"], layer("interstate").paint["line-color"]);
+  }
+  assert.equal(symbol.layout["text-rotation-alignment"], "map");
+});

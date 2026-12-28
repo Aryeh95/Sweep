@@ -294,13 +294,14 @@ async function tryAlerts(lat, lon) {
  * @param {Number} lon Circle centre longitude
  * @returns {Promise<Array<Object>>}
  */
-async function fetchAllNormalized(lat, lon) {
+async function fetchAllNormalized(lat, lon, onIncomplete) {
   if (!cellTouchesCA(cellFor(lat, lon))) return [];
   let features;
   try {
     features = await getFeed(lat, lon);
   } catch {
     // getFeed already recorded the failure in serviceStatus.
+    onIncomplete?.();
     return [];
   }
   const out = [];

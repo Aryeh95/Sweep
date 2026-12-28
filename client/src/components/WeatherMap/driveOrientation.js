@@ -24,6 +24,10 @@ export default function driveOrientation(map, following) {
   let frame;
   let paused = false;
   let lastTick;
+  const publish = () => {
+    map.driveView = view ? { view, bearing } : null;
+    map.fire("driveview");
+  };
   const layout = () => {
     const width = parent.clientWidth;
     const height = parent.clientHeight;
@@ -39,10 +43,12 @@ export default function driveOrientation(map, following) {
     Object.assign(controls.style, { position: "absolute", inset: padY + "px " + padX + "px" });
     pane.style.transformOrigin = x + "px " + y + "px";
     map.invalidateSize({ animate: false });
+    publish();
   };
   const paint = () => {
     labels.style.setProperty("--drive-course", bearing + "deg");
     pane.style.rotate = bearing ? -bearing + "deg" : "";
+    publish();
   };
   const freeze = () => {
     cancelAnimationFrame(frame);
@@ -95,6 +101,7 @@ export default function driveOrientation(map, following) {
     focus: (x, y) => view ? mapFocus(view, x, y, bearing) : [x, y],
     destroy() {
       freeze();
+      delete map.driveView;
       observer.disconnect();
       off();
       parent.style.overflow = overflow;

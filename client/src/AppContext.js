@@ -18,7 +18,7 @@ import useFavoriteLocations from "~/hooks/useFavoriteLocations";
 import { placeLabelFromAddress } from "~/ui/placeLabel";
 import { SATELLITE_MODES, normalizeSatelliteMode } from "~/ui/satellite";
 import { RADAR_NOISE_MODES, RADAR_NOISE_DEFAULT } from "~/ui/radarNoise";
-import { selectMapAlerts } from "~/ui/alertLogic";
+import { pollMapAlerts, selectMapAlerts } from "~/ui/alertLogic";
 import { WAKE_LEVELS, QUIET_HOURS, activeWakeWarning } from "../../server/warningWake";
 import { RADAR_PALETTE_DEFAULT, RADAR_PALETTE_STORAGE_KEY, normalizeRadarPalette } from "~/ui/radarPalette";
 import axios from "axios";
@@ -2487,28 +2487,9 @@ export function AppContextProvider({ children }) {
     }
     // Paused (screensaver / hidden): keep the polygons, stop polling.
     if (pollingPaused) return undefined;
-    const NEARBY_ALERTS_INTERVAL = 5 * 60 * 1000;
-    // Cancellation flag: a late response for the previous position (or
-    // one that lands after the toggle just cleared the state above)
-    // must not repopulate the overlay with stale polygons.
-    let cancelled = false;
-    // Same localhost-only opt-in as the point alerts above.
     const testParam = showTestAlerts ? "&showTest=1" : "";
-    const fetchNearby = () => {
-      axios
-        .get(`/api/nearby-alerts?lat=${surveyLat}&lon=${surveyLon}&radiusKm=${surveyRadius}${testParam}`)
-        .then((res) => {
-          if (cancelled) return;
-          // Keep both products for instant independent switches. The map,
-          // badge and hit testing all consume the same filtered list.
-          setSurveyAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
-          setNearbyResidualCount(Number(res.data?.residualCount) || 0);
-        })
-        .catch(() => undefined);
-    };
-    fetchNearby();
-    const interval = setInterval(fetchNearby, NEARBY_ALERTS_INTERVAL);
-    return () => { cancelled = true; clearInterval(interval); };
+    const url = `/api/nearby-alerts?lat=${surveyLat}&lon=${surveyLon}&radiusKm=${surveyRadius}${testParam}`;
+    return pollMapAlerts((config) => axios.get(url, config), EMBED.car, setSurveyAlerts, setNearbyResidualCount);
   }, [showWeatherAlerts, surveyLat, surveyLon, surveyRadius, showTestAlerts, pollingPaused]);
 
   // Sunrise/sunset refresh. What used to be a three-poller weather block

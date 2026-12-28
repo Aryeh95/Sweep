@@ -110,3 +110,48 @@ export function selectMapAlerts(alerts, { warnings, watches }) {
     return (warnings && type === "warning") || (watches && type === "watch");
   });
 }
+
+/**
+ * Keep the current survey visible while the next one loads. The car WebView
+ * can receive individual polygons before the full survey completes.
+ * @param {Function} request Fetch the survey with the supplied axios options.
+ * @param {boolean} car Enable progress and shorter retries.
+ * @param {Function} setAlerts Update the unfiltered polygons.
+ * @param {Function} setResidual Update the unmapped count.
+ * @returns {Function} Stop polling and ignore late results.
+ */
+export function pollMapAlerts(request, car, setAlerts, setResidual) {
+  let stopped = false;
+  let timer;
+  let retry = 15000;
+  const current = (a) => !(Date.parse(a.expiresAt) <= Date.now());
+  const onAlertBatch = (batch) => {
+    if (stopped) return;
+    setAlerts((previous) => {
+      const byId = new Map(previous.filter(current).map((a) => [a.id, a]));
+      for (const a of batch) if (current(a)) byId.set(a.id, a);
+      return [...byId.values()];
+    });
+  };
+  const poll = async () => {
+    let complete = false;
+    try {
+      const { data } = await request(car ? { onAlertBatch } : {});
+      if (stopped) return;
+      complete = Array.isArray(data?.alerts) && !data.incomplete;
+      // A state may have withdrawn a warning even when a different
+      // state's lookup failed. Don't carry old IDs into the next survey.
+      if (Array.isArray(data?.alerts)) setAlerts(data.alerts);
+      setResidual(Number(data?.residualCount) || 0);
+    } catch {
+      // Keep unexpired polygons through a temporary network failure.
+      if (car && !stopped) setAlerts((previous) => previous.filter(current));
+    }
+    if (stopped) return;
+    const normal = 5 * 60 * 1000;
+    timer = setTimeout(poll, car && !complete ? retry : normal);
+    retry = complete ? 15000 : Math.min(normal, retry * 2);
+  };
+  poll();
+  return () => { stopped = true; clearTimeout(timer); };
+}

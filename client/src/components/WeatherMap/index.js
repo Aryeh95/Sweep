@@ -119,6 +119,7 @@ import RadarFocusControl from "./RadarFocusControl";
 import { EMBED } from "~/ui/embed";
 import { driveTypeOpacity, driveAlertLayers, driveWatch, driveStation, carInsets, carRadarOpacity, carRailOffset, onCarChange } from "~/ui/carBridge";
 import CarBridge from "./CarBridge";
+import DriveBasemap from "./DriveBasemap";
 import {
   hasVal,
   panWithRailOffset,
@@ -1966,6 +1967,7 @@ const WeatherMap = ({ zoom, dark }) => {
         touchZoom={true}
         dragging={true}
         fadeAnimation={false}
+        zoomAnimation={!EMBED.car}
       >
         {!isPiMaxView(piLayoutState) && !EMBED.on && (
           <ZoomControl
@@ -2017,7 +2019,22 @@ const WeatherMap = ({ zoom, dark }) => {
          * RainViewer attribution stays visible in every state —
          * including the mobile mini-card. */}
         <AttributionControl position="bottomright" />
-        {basemap}
+        {EMBED.car && __STANDALONE__ ? (
+          <DriveBasemap dark={dark}>
+            {basemap}
+            {/* Transparent roads above precipitation. Retain the provider credit
+                already displayed by the Esri Canvas base. */}
+            {appBasemapIsEsri && (
+              <Pane name="driveRoads" style={{ zIndex: 270, pointerEvents: "none" }}>
+                <TileLayer
+                  url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"
+                  opacity={dark ? 0.85 : 0.74} maxNativeZoom={16} maxZoom={18}
+                  keepBuffer={1} updateWhenIdle={true}
+                />
+              </Pane>
+            )}
+          </DriveBasemap>
+        ) : basemap}
         {/* ── Layer 0: GOES-East satellite (optional) ────────────
           * Cloud deck under the radar. Sits in the tile pane with the
           * basemap and the radar tiles, so its place in the stack is
@@ -2221,17 +2238,6 @@ const WeatherMap = ({ zoom, dark }) => {
             />
           ))}
         </Pane>
-        {/* Transparent roads above precipitation. Retain the provider credit
-            already displayed by the Esri Canvas base. */}
-        {EMBED.car && appBasemapIsEsri && (
-          <Pane name="driveRoads" style={{ zIndex: 270, pointerEvents: "none" }}>
-            <TileLayer
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"
-              opacity={dark ? 0.85 : 0.74} maxNativeZoom={16} maxZoom={18}
-              keepBuffer={1} updateWhenIdle={true}
-            />
-          </Pane>
-        )}
       {!EMBED.car && markerIsVisible && markerPosition ? (
           /* v2.14.65: custom target icon only in nightRed mode. In every
            * other palette the default Leaflet blue teardrop pin stays —
