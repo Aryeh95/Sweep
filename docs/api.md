@@ -592,18 +592,21 @@ mode is on.
 
 ### `GET /api/storm-tracks?site=DIX`
 
-**Tornado debris signature (added 2026-09-22).** Each NMD circulation in
-`mesos` may carry `tds: {gates, minCc, detected, sampled}` — the count of
-gates within 3 km whose reflectivity is ≥ 30 dBZ AND correlation
-coefficient < 0.8, from the newest N0B + N0C pair of the SAME volume scan;
-`detected` at ≥ 10 such gates. The search runs only around reported
-circulations (biological scatter and the melting layer also lower CC, but
-not inside a mesocyclone with a 30+ dBZ core). Payload-level `debris:
-{available, scanTime, reason?}` says whether the check ran; `reason` is
-`no-correlation` at a radar that publishes no N0C, `scan-mismatch` when the
-two products are from different scans. Never fatal. The client draws a
-detected circulation as a red-filled TVS glyph with a "TDS · debris"
-tooltip.
+**Possible debris (experimental).** Each NMD circulation in `mesos` carries
+its own `scanTime` and may carry `tds: {gates, minCc, detected, sampled, expiresAt}`.
+Sweep checks N0B, N0C and N0G from the same volume as NMD, under 12 minutes old.
+Within 3 km of the circulation, at least 10 connected gates must have CC below
+0.8 and reflectivity of at least 30 dBZ. Opposing radial velocities must span
+the cluster within 3 km and persist across two range bins (at least 10 m/s
+per side and 30 m/s difference). Inside 15 km of the radar, the thresholds
+rise to 35 dBZ, 0.5 km² and 40 m/s difference. Gates within 3 km of the
+antenna are excluded.
+
+`gates` and `minCc` describe the first passing cluster or the largest
+candidate if none pass. `expiresAt` is in Unix milliseconds. Payload-level
+`debris: {available, scanTime, reason?}` reports missing or mismatched data.
+The red funnel is a radar estimate. It can miss tornadoes and produce false
+alarms. Official warnings remain independent.
 
 NEXRAD Level III storm tracks (STI, product 58) and mesocyclone features
 (NMD, product 141) for one radar.

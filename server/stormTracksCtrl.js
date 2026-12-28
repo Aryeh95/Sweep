@@ -244,6 +244,16 @@ function parseMesoRows(lines) {
   return rows;
 }
 
+function volumeTime(pd) {
+  // Scan time: the product prints its volume-scan date as a Julian day
+  // (days since 1970-01-01, 1-based) plus seconds past midnight UTC.
+  let scanTime = null;
+  if (Number.isFinite(pd.volumeScanDate) && Number.isFinite(pd.volumeScanTime)) {
+    scanTime = new Date(((pd.volumeScanDate - 1) * 86400 + pd.volumeScanTime) * 1000).toISOString();
+  }
+  return scanTime;
+}
+
 /**
  * Fetch + parse the newest NMD product for a site into map-ready
  * mesocyclone markers. Soft-fails to [] — a missing or stale NMD must
@@ -267,12 +277,14 @@ async function fetchMesos(site, radarLat, radarLon) {
     increment("nexrad-l3", "nmd");
     const parsed = parseLevel3(Buffer.from(res.data));
     const page = (parsed.tabular && parsed.tabular.pages && parsed.tabular.pages[0]) || [];
+    const scanTime = volumeTime(parsed.productDescription || {});
     return parseMesoRows(page).map((r) => {
       const at = offsetLatLon(radarLat, radarLon, r.position.azimuth, r.position.rangeNm * NM_TO_KM);
       return {
         id: r.id,
         stormId: r.stormId,
         strengthRank: r.strengthRank,
+        scanTime,
         tvs: r.tvs,
         ...at,
       };
@@ -332,16 +344,10 @@ async function fetchTracks(site) {
     // longer archived). Never fatal — cells simply carry `hail: null`.
     const hail = await attachHail(cells);
 
-    // Tornado debris signature: low correlation coefficient inside a 30+ dBZ
-    // core, searched only around the circulations above. Never fatal.
+    // Check for possible debris using the circulation’s own volume scan.
     const debris = await attachDebris(site, mesos);
 
-    // Scan time: the product prints its volume-scan date as a Julian day
-    // (days since 1970-01-01, 1-based) plus seconds past midnight UTC.
-    let scanTime = null;
-    if (Number.isFinite(pd.volumeScanDate) && Number.isFinite(pd.volumeScanTime)) {
-      scanTime = new Date(((pd.volumeScanDate - 1) * 86400 + pd.volumeScanTime) * 1000).toISOString();
-    }
+    const scanTime = volumeTime(pd);
 
     const value = {
       available: true,

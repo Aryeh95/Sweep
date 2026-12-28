@@ -29,6 +29,18 @@ export default function useStormTracks({ site, enabled, paused = false }) {
   // (a shared `cancelled` boolean is reset by the next run and let it in).
   const genRef = useRef(0);
 
+  // All features come from one NMD scan. Expire even while polling is paused.
+  useEffect(() => {
+    const candidate = state.mesos.find((m) => m.tds?.detected);
+    if (!candidate) return undefined;
+    const id = setTimeout(() => {
+      setState((prev) => prev.mesos === state.mesos
+        ? { ...prev, mesos: prev.mesos.map((m) => ({ ...m, tds: null })) }
+        : prev);
+    }, Math.max(0, candidate.tds.expiresAt - Date.now()));
+    return () => clearTimeout(id);
+  }, [state.mesos]);
+
   useEffect(() => {
     genRef.current += 1;
     const gen = genRef.current;
@@ -58,7 +70,7 @@ export default function useStormTracks({ site, enabled, paused = false }) {
           if (genRef.current !== gen) return;
           // Keep the last good cells but mark them stale — a storm track
           // that silently stops updating is worse than one visibly aging.
-          setState((prev) => ({ ...prev, stale: true }));
+          setState((prev) => ({ ...prev, stale: true, mesos: prev.mesos.map((m) => ({ ...m, tds: null })) }));
         });
     };
 

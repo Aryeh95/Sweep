@@ -1134,113 +1134,50 @@ async function fetchPrecipTypeAtStamp(site, stamp) {
 }
 
 // ── Tornado debris signature ──────────────────────────────────────────
-// Lofted debris is non-uniform in size and shape, so its correlation
-// coefficient collapses (< 0.8) while reflectivity stays high (≥ 30 dBZ)
-// — inside a rotation. The operational recipe (NWS WDTD) is exactly that
-// triple, and the rotation gate is what keeps it honest: biological
-// scatter and the melting layer also drop CC, but not inside a
-// mesocyclone with a 30+ dBZ core. So the search runs ONLY around the
-// circulations the NMD product already reports, never over the whole disc.
-const TDS_MAX_CC = 0.8;
-const TDS_MIN_DBZ = 30;
-const TDS_MIN_GATES = 10;
-const TDS_RADIUS_KM = 3;
-const KM_PER_DEG_LAT = 110.574;
-const KM_PER_DEG_LON_EQUATOR = 111.32;
+const { debrisSignature, TDS_MAX_CC, TDS_MIN_DBZ, TDS_MIN_GATES, TDS_RADIUS_KM, TDS_MAX_AGE_MS } = require("./debris");
 
-/**
- * Count debris-signature gates within `radiusKm` of a point.
- *
- * @param {Object} refl decoded N0B payload (available:true)
- * @param {Object} cc decoded N0C payload, same volume scan
- * @param {Number} lat circulation latitude
- * @param {Number} lon circulation longitude
- * @param {Number} [radiusKm] search radius
- * @returns {{gates: Number, minCc: Number|null, detected: Boolean, sampled: Number}}
- */
-function debrisSignature(refl, cc, lat, lon, radiusKm = TDS_RADIUS_KM) {
-  const rbins = Buffer.from(refl.bins, "base64");
-  const cbins = Buffer.from(cc.bins, "base64");
-  const lat0 = (refl.radar.lat * Math.PI) / 180;
-  const dy = (lat - refl.radar.lat) * KM_PER_DEG_LAT;
-  const dx = (lon - refl.radar.lon) * KM_PER_DEG_LON_EQUATOR * Math.cos(lat0);
-  const range = Math.hypot(dx, dy);
-  if (!(range > radiusKm)) return { gates: 0, minCc: null, detected: false, sampled: 0 };
-  let az = (Math.atan2(dx, dy) * 180) / Math.PI;
-  if (az < 0) az += 360;
-  const halfDeg = (Math.asin(radiusKm / range) * 180) / Math.PI;
-  const nb = refl.numBins;
-  const cnb = cc.numBins;
-  const span = Math.min(nb, cnb);
-  const binLo = Math.max(0, Math.floor((range - radiusKm - refl.firstBinKm) / refl.binKm));
-  const binHi = Math.min(span - 1, Math.ceil((range + radiusKm - refl.firstBinKm) / refl.binKm));
-  const bucketLo = Math.floor((az - halfDeg) / refl.bucketDeg);
-  const bucketHi = Math.ceil((az + halfDeg) / refl.bucketDeg);
-  let gates = 0;
-  let sampled = 0;
-  let minCc = null;
-  for (let a = bucketLo; a <= bucketHi; a += 1) {
-    const bucket = ((a % refl.numBuckets) + refl.numBuckets) % refl.numBuckets;
-    for (let b = binLo; b <= binHi; b += 1) {
-      const rl = rbins[bucket * nb + b];
-      const cl = cbins[bucket * cnb + b];
-      if (rl < refl.reservedLevels || cl < cc.reservedLevels) continue;
-      sampled += 1;
-      const dbz = refl.scaling.min + rl * refl.scaling.increment;
-      const rho = cc.scaling.min + cl * cc.scaling.increment;
-      if (dbz >= TDS_MIN_DBZ && rho < TDS_MAX_CC) {
-        gates += 1;
-        if (minCc === null || rho < minCc) minCc = rho;
-      }
-    }
-  }
-  return {
-    gates,
-    minCc: minCc === null ? null : Math.round(minCc * 1000) / 1000,
-    detected: gates >= TDS_MIN_GATES,
-    sampled,
-  };
+async function loadDebrisProduct(site, product, epoch) {
+  const key = await scanKey(site, product, epoch, true);
+  return key ? fetchRadialByKey(site, product, key) : null;
 }
 
-/**
- * Attach a `tds` verdict to each circulation (mutates the mesos) from the
- * newest N0B + N0C pair of the same volume scan. Never throws: with either
- * product missing (many sites publish no N0C) the mesos are left alone and
- * the returned metadata says so.
- *
- * @param {String} site 3-letter radar id
- * @param {Array<Object>} mesos NMD circulations with lat/lon
- * @returns {Promise<{available: Boolean, scanTime: String|null, reason?: String}>}
- */
-async function attachDebris(site, mesos) {
+// A nearest key may belong to another volume. Always compare decoded
+// timestamps against NMD before interpreting any of the three fields.
+async function attachDebris(site, mesos, load = loadDebrisProduct, now = Date.now) {
   const meta = { available: false, scanTime: null };
   if (!Array.isArray(mesos) || !mesos.length) return meta;
+  for (const m of mesos) delete m.tds;
+  const scanTime = mesos[0].scanTime;
+  const epoch = Date.parse(scanTime);
+  const fresh = () => epoch <= now() && now() - epoch < TDS_MAX_AGE_MS;
+  if (!fresh()) return { ...meta, reason: "stale-scan" };
   try {
-    const [refl, cc] = await Promise.all([fetchRadial(site, DEFAULT_PRODUCT), fetchRadial(site, "N0C")]);
-    if (!refl.available || !cc.available) {
-      meta.reason = cc.available ? "no-reflectivity" : "no-correlation";
-      return meta;
+    const products = ["N0B", "N0C", "N0G"];
+    const fields = await Promise.all(products.map((p) => load(site, p, epoch)));
+    const [refl, cc, velocity] = fields;
+    const missing = fields.findIndex((f) => !f?.available);
+    if (missing >= 0) return { ...meta, reason: ["no-reflectivity", "no-correlation", "no-velocity"][missing] };
+    if (!fresh()) return { ...meta, reason: "stale-scan" };
+    if (mesos.some((m) => m.scanTime !== scanTime)
+        || fields.some((f, i) => f.site !== site || f.product !== products[i] || f.scanTime !== scanTime)) {
+      return { ...meta, reason: "scan-mismatch" };
     }
-    if (refl.scanTime !== cc.scanTime) {
-      // Different volume scans would pair a core with someone else's hole.
-      meta.reason = "scan-mismatch";
-      return meta;
-    }
-    if (!gridsAlign(refl, cc)) {
-      meta.reason = "grid-mismatch";
-      return meta;
+    if (fields.some((f) => !gridsAlign(refl, f) || f.elevationAngle !== refl.elevationAngle
+        || f.radar.lat !== refl.radar.lat || f.radar.lon !== refl.radar.lon)) {
+      return { ...meta, reason: "grid-mismatch" };
     }
     for (const m of mesos) {
       if (!Number.isFinite(m.lat) || !Number.isFinite(m.lon)) continue;
-      m.tds = debrisSignature(refl, cc, m.lat, m.lon);
+      m.tds = debrisSignature(refl, cc, m.lat, m.lon, TDS_RADIUS_KM, velocity);
+      m.tds.expiresAt = epoch + TDS_MAX_AGE_MS;
     }
-    meta.available = true;
-    meta.scanTime = cc.scanTime;
+    return { available: true, scanTime };
   } catch (err) {
+    for (const m of mesos) delete m.tds;
     meta.reason = String(err && err.message ? err.message : err).slice(0, 120);
     recordServiceCall(SERVICE_NAME, err?.response?.status || 500, `debris check failed for ${site}: ${meta.reason}`);
+    return meta;
   }
-  return meta;
 }
 
 /**

@@ -37,7 +37,7 @@ final class LayerScreen extends Screen {
     /** One tap steps to the next strength, so there is no second screen. */
     private Row strengthRow() {
         int now = strength(getCarContext());
-        return new Row.Builder().setTitle("Radar strength")
+        return new Row.Builder().setTitle("Radar opacity")
                 .addText(STRENGTHS[now] + " · tap to change")
                 .setOnClickListener(() -> {
                     prefs(getCarContext()).edit()

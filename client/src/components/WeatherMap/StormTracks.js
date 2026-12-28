@@ -125,8 +125,7 @@ function buildAttrIcons(nightRed) {
   const disc = nightRed ? "#2a0f0f" : "#ffffff";
   const glyph = nightRed ? "#e85858" : "#1a1a1a";
   // Debris signature: the TVS glyph filled solid red inside a red ring.
-  // Debris is the one radar attribute that means "a tornado is on the
-  // ground right now", so it is the loudest mark on the map.
+  // This experimental marker cannot confirm a tornado.
   const debris = nightRed ? "#ff7a7a" : "#d91c1c";
   const tdsHtml = `<svg width="24" height="24" viewBox="0 0 24 24">`
     + `<circle cx="12" cy="12" r="11" fill="${disc}" stroke="${debris}" stroke-width="2.4"/>`
@@ -390,7 +389,7 @@ const StormTracks = ({
             pathOptions={{ opacity: 0, fillOpacity: 0, bubblingMouseEvents: false }}
           >
             <Tooltip direction="top" offset={[0, -10]} opacity={0.95}>
-              {(m.tds && m.tds.detected) ? "TDS · debris" : (m.tvs ? "TVS" : "MESO")}
+              {(m.tds && m.tds.detected) ? "Possible debris · radar estimate" : (m.tvs ? "TVS" : "MESO")}
               {(m.tds && m.tds.detected && Number.isFinite(m.tds.minCc)) ? ` · CC ${m.tds.minCc.toFixed(2)}` : ""}
               {m.stormId ? ` · ${m.stormId}` : ""}
               {m.strengthRank ? ` · SR ${m.strengthRank}` : ""}

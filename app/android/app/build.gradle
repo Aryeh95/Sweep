@@ -31,7 +31,7 @@ android {
         applicationId "com.aryeh95.sweep"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (carRelease ? 48 : 47)
+        versionCode (carRelease ? 49 : 47)
         versionName "2.14.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -68,7 +68,7 @@ android {
         release {
             if (carRelease) {
                 manifestPlaceholders = [carLabel: "Sweep"]
-                versionNameSuffix "-auto5"
+                versionNameSuffix "-auto6"
             }
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release

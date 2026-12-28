@@ -773,15 +773,10 @@ viewable fourth PRODUCT (`radarProduct: "N0C"`, dock glyph carbon
   by the committed `LWX_N0C_2026_09_22_06_31_39.bin`.
 - Level 1 is range folded for CC too (leading flags = 2 live) and is
   painted purple like velocity's. No clear-air floor: unitless.
-- **Debris signature** (`debrisSignature` / `attachDebris` in
-  `radarRadialCtrl.js`, called from `fetchTracks`): gates within 3 km of an
-  NMD circulation with dBZ ≥ 30 AND CC < 0.8, from N0B + N0C of the SAME
-  scan; detected at ≥ 10 gates. Gated on NMD circulations on purpose —
-  13.8 % of LWX's echo gates were below 0.8 CC on an ordinary drizzly night
-  (bloom + melting layer), so a whole-disc search would be all false
-  positives. Rendered as a red-filled TVS glyph, tooltip "TDS · debris ·
-  CC 0.6". **Not verified on a real tornado** — synthetic test only;
-  watch the first outbreak.
+- **Possible debris** (`server/debris.js`, `attachDebris` in
+  `radarRadialCtrl.js`) requires a fresh NMD circulation, a connected
+  low-CC reflectivity core and opposing velocities in the same volume.
+  See `docs/api.md` for thresholds and expiry. Treat as experimental.
 - **Velocity follows the palette setting** now: `VEL_STOPS_SCOPE` brightens
   both sides toward near-white extremes (RadarScope) vs the NWS ramp's
   cyan / yellow extremes. Same toward-green / away-red / grey-zero in both;

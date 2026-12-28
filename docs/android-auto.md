@@ -27,7 +27,7 @@ doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
 - Warnings (default on) and Watches (default off) are independent Layers
   switches across hazard types. Both off stops the nearby survey.
 - The Layers menu saves those switches, storm tracks, lightning and
-  precipitation type separately from phone preferences. Radar strength
+  precipitation type separately from phone preferences. Radar opacity
   steps through Light, Medium (default) and Strong.
 - The arrow turns blue with a usable GPS course. Gray means course unknown.
   After 45 seconds without a good position the arrow disappears. It keeps

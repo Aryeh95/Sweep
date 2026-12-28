@@ -550,7 +550,27 @@ test("N0C fixture: dual-pol scaling is read from halfwords 31-34, not the 94 lay
   assert.equal(parsed.productDescription.elevationAngle, 0.5);
 });
 
-test("debris signature: low CC inside a 30+ dBZ core counts, rain and bloom do not", () => {
+test("debris overlay fails closed while preserving the underlying circulation", async () => {
+  const { attachDebris } = require("../server/radarRadialCtrl");
+  const now = Date.now();
+  const scanTime = new Date(now - 60000).toISOString();
+  const m = { lat: 39, lon: -77, tvs: true, scanTime, tds: { detected: true } };
+  const check = (override, time = now) => attachDebris("LWX", [m], async (site, product) => ({
+    site, product, available: true, scanTime, radar: { lat: 39, lon: -77 },
+    bucketDeg: 0.5, ...(product === "N0G" ? override : {}),
+  }), () => time);
+  assert.equal((await check({ available: false })).reason, "no-velocity");
+  assert.equal(m.tds, undefined);
+  assert.equal((await check({ scanTime: new Date(now).toISOString() })).reason, "scan-mismatch");
+  assert.equal((await check({ bucketDeg: 1 })).reason, "grid-mismatch");
+  assert.equal((await check({}, now + 12 * 60000)).reason, "stale-scan");
+  assert.equal((await check({}, now - 120000)).reason, "stale-scan");
+  assert.equal((await check({})).available, true);
+  assert.equal(m.tds.detected, false);
+  assert.equal(m.tvs, true);
+});
+
+test("debris signature requires a connected core with opposing velocities across north", () => {
   const { debrisSignature, TDS_MIN_GATES, TDS_MAX_CC, TDS_MIN_DBZ } = require("../server/radarRadialCtrl");
   const NB = 720;
   const bins = 400; // 100 km
@@ -579,7 +599,35 @@ test("debris signature: low CC inside a 30+ dBZ core counts, rain and bloom do n
   });
   const R = payload(refl, reflScale);
   const C = payload(cc, ccScale);
-  const north = debrisSignature(R, C, radar.lat + 50 / 110.574, radar.lon);
+  const velocity = new Uint8Array(NB * bins);
+  const detect = (inbound, outbound, center = 200, rays = 2) => {
+    for (let a = -rays; a <= rays; a++) {
+      for (let b = center - 2; b <= center + 2; b++) {
+        const i = ((a + NB) % NB) * bins + b;
+        velocity[i] = a < 0 ? inbound : outbound;
+        if (center !== 200) {
+          refl[i] = rl(45);
+          cc[i] = cl(0.6);
+        }
+      }
+    }
+    const V = payload(velocity, { min: -63.5, increment: 0.5 });
+    return debrisSignature(payload(refl, reflScale), payload(cc, ccScale),
+      radar.lat + center * 0.25 / 110.574, radar.lon, 3, V);
+  };
+  assert.equal(debrisSignature(R, C, radar.lat + 50 / 110.574, radar.lon).detected, false);
+  assert.equal(detect(1, 167).detected, false, "folded velocity");
+  assert.equal(detect(157, 167).detected, false, "same direction");
+  assert.equal(detect(101, 153).detected, false, "weak shear");
+  assert.equal(detect(87, 167, 30).detected, false, "tiny cluster near radar");
+  assert.equal(detect(87, 167, 30, 5).detected, true, "larger cluster near radar");
+  const north = detect(87, 167);
+  for (let a = -2; a <= 2; a++) {
+    for (let b = 198; b <= 202; b++) {
+      if ((a + b) % 2) cc[((a + NB) % NB) * bins + b] = cl(0.98);
+    }
+  }
+  assert.equal(detect(87, 167).gates, 1, "scattered gates cannot be pooled");
   assert.ok(north.detected, `core with debris ball detected (${north.gates} gates)`);
   assert.ok(north.gates >= TDS_MIN_GATES && north.gates <= 5 * 5 + 6, `gate count plausible: ${north.gates}`);
   assert.ok(Math.abs(north.minCc - 0.6) < 0.01);

@@ -104,7 +104,7 @@ test("a held pin takes no fixes, and the first one after resuming is committed",
   assert.equal(shouldCommit(a, far, true), true);
 });
 
-test("radar strength: medium by default, three steps, nonsense falls back to medium", async () => {
+test("radar opacity: medium by default, three steps, nonsense falls back to medium", async () => {
   const { carRadarOpacity, setCarRadarStrength } = await load();
   assert.equal(carRadarOpacity(false), 0.55);
   setCarRadarStrength(0);
