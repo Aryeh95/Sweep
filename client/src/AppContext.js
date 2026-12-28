@@ -18,7 +18,7 @@ import useFavoriteLocations from "~/hooks/useFavoriteLocations";
 import { placeLabelFromAddress } from "~/ui/placeLabel";
 import { SATELLITE_MODES, normalizeSatelliteMode } from "~/ui/satellite";
 import { RADAR_NOISE_MODES, RADAR_NOISE_DEFAULT } from "~/ui/radarNoise";
-import { eventProductType } from "~/ui/alertLogic";
+import { selectMapAlerts } from "~/ui/alertLogic";
 import { WAKE_LEVELS, QUIET_HOURS, activeWakeWarning } from "../../server/warningWake";
 import { RADAR_PALETTE_DEFAULT, RADAR_PALETTE_STORAGE_KEY, normalizeRadarPalette } from "~/ui/radarPalette";
 import axios from "axios";
@@ -819,7 +819,9 @@ export function AppContextProvider({ children }) {
     setRadarPaletteState(value);
     try { window.localStorage.setItem(RADAR_PALETTE_STORAGE_KEY, value); } catch { /* localStorage may be unavailable */ }
   }, []);
+  const [alertLayers, setAlertLayers] = useState({ warnings: true, watches: false });
   const applyRadarView = useCallback((view) => {
+    if (EMBED.car && view.carAlerts) setAlertLayers(view.carAlerts);
     const fields = {
       showWeatherAlerts: setShowWeatherAlerts, showStormTracks: setShowStormTracks,
       showLightning: setShowLightning, showRadar: setShowRadar, showRadarSites: setShowRadarSites,
@@ -856,7 +858,8 @@ export function AppContextProvider({ children }) {
   // In-radius alerts (each with geometry) from /api/nearby-alerts, plus the
   // count of active alerts in the queried area that have no mappable polygon
   // (the "+N not mapped" legend note, surfaced in Phase 3).
-  const [nearbyAlerts, setNearbyAlerts] = useState([]);
+  const [surveyAlerts, setSurveyAlerts] = useState([]);
+  const nearbyAlerts = useMemo(() => selectMapAlerts(surveyAlerts, alertLayers), [surveyAlerts, alertLayers]);
   const [nearbyResidualCount, setNearbyResidualCount] = useState(0);
   // Last AQHI payload returned by /api/air-quality (lifted from
   // <UvAqiBadges> so the Debug panel can display the chosen station's
@@ -2467,14 +2470,18 @@ export function AppContextProvider({ children }) {
     return () => clearInterval(id);
   }, [govAlerts, sleepEnabled, sleepWakeWarnings, sleepQuietHours]);
 
+  // Avoid cancelling in-flight state/zone lookups every 200 m while driving.
+  const surveyLat = EMBED.car && mapGeo ? Math.round(mapGeo.latitude * 20) / 20 : mapGeo?.latitude;
+  const surveyLon = EMBED.car && mapGeo ? Math.round(mapGeo.longitude * 20) / 20 : mapGeo?.longitude;
+  const surveyRadius = EMBED.car ? 100 : alertRadiusKm;
   // Nearby-alerts radius survey (display-only overlay). Only polls while
   // the layer is toggled ON; clears immediately when it's off so the map
   // doesn't keep stale polygons. Re-fetches when the radius changes. 5 min
   // cadence — the server caches the upstream feeds and the survey isn't
   // time-critical. Failures silently keep the previous list.
   useEffect(() => {
-    if (!showWeatherAlerts || !mapGeo) {
-      setNearbyAlerts([]);
+    if (!showWeatherAlerts || surveyLat == null || surveyLon == null) {
+      setSurveyAlerts([]);
       setNearbyResidualCount(0);
       return undefined;
     }
@@ -2489,24 +2496,12 @@ export function AppContextProvider({ children }) {
     const testParam = showTestAlerts ? "&showTest=1" : "";
     const fetchNearby = () => {
       axios
-        .get(`/api/nearby-alerts?lat=${mapGeo.latitude}&lon=${mapGeo.longitude}&radiusKm=${alertRadiusKm}${testParam}`)
+        .get(`/api/nearby-alerts?lat=${surveyLat}&lon=${surveyLon}&radiusKm=${surveyRadius}${testParam}`)
         .then((res) => {
           if (cancelled) return;
-          // WARNINGS ONLY on the map overlay. Filtered here — at the one
-          // place the list lands — so the polygons, the dock's count
-          // badge, the legend count and the tap popup can't disagree.
-          //
-          // The filter keys on the EVENT NAME via `eventProductType`, not
-          // on `tier`. Tier comes from `severityToTier`, which maps CAP
-          // severity (extreme/severe → red, moderate → orange, else
-          // yellow) and additionally caps watches at moderate. Those are
-          // different axes: a Winter Storm WARNING tagged CAP `Moderate`
-          // is orange, exactly like a watch, so a tier filter would drop
-          // genuine warnings. The name is the authoritative signal for
-          // "is this a Warning", and `eventProductType` already encodes
-          // the Warning > Watch > Advisory > Statement precedence.
-          const all = Array.isArray(res.data?.alerts) ? res.data.alerts : [];
-          setNearbyAlerts(all.filter((a) => eventProductType(a && a.eventType) === "warning"));
+          // Keep both products for instant independent switches. The map,
+          // badge and hit testing all consume the same filtered list.
+          setSurveyAlerts(Array.isArray(res.data?.alerts) ? res.data.alerts : []);
           setNearbyResidualCount(Number(res.data?.residualCount) || 0);
         })
         .catch(() => undefined);
@@ -2514,7 +2509,7 @@ export function AppContextProvider({ children }) {
     fetchNearby();
     const interval = setInterval(fetchNearby, NEARBY_ALERTS_INTERVAL);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [showWeatherAlerts, mapGeo, alertRadiusKm, showTestAlerts, pollingPaused]);
+  }, [showWeatherAlerts, surveyLat, surveyLon, surveyRadius, showTestAlerts, pollingPaused]);
 
   // Sunrise/sunset refresh. What used to be a three-poller weather block
   // (current / hourly / daily on staggered intervals against Tomorrow.io)

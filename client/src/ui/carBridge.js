@@ -8,6 +8,8 @@
 // rectangle stays clear. Those insets live here, outside React, because
 // they can arrive before the map mounts.
 
+import { eventProductType } from "./alertLogic.js";
+
 let insets = { left: 0, top: 0, right: 0, bottom: 0 };
 let hasFix = false;
 const listeners = new Set();
@@ -173,3 +175,35 @@ export const driveStation = (previous, nearest, km) => {
   if (!previous || km(previous) > 250 || km(nearest) + 3 < km(previous)) return nearest;
   return previous;
 };
+
+/**
+ * A surface classification and a radar-beam classification can disagree.
+ * Pick one in the car, including in the normal reflectivity crossfade band.
+ * @param {number} zoom Map zoom.
+ * @param {boolean} ready Local classification image available.
+ * @param {number} opacity Driver's strength setting.
+ * @returns {object} Opacities for the two type products.
+ */
+export function driveTypeOpacity(zoom, ready, opacity) {
+  return zoom >= 8 && ready ? { site: opacity, mosaic: 0 } : { site: 0, mosaic: opacity };
+}
+
+/**
+ * @param {string} name Alert event name.
+ * @returns {boolean} Whether to draw a dashed watch in the car.
+ */
+export const driveWatch = (name) => eventProductType(name) === "watch";
+
+/**
+ * @param {string} name Event name.
+ * @param {object[]} layers Standard polygon paints, casing first.
+ * @returns {object[]} Car-only strokes, preserving all warnings.
+ */
+export function driveAlertLayers(name, layers) {
+  if (driveWatch(name)) return layers.map((ly) => ({ ...ly, dashArray: "8 7", opacity: 0.65 }));
+  if (/flood/i.test(name)) return layers.map((ly) => ({ ...ly, weight: ly.weight + 1.5 }));
+  if (/wind|marine|gale|small craft/i.test(name)) {
+    return layers.map((ly) => ({ ...ly, opacity: 0.6, weight: Math.max(1, ly.weight - 0.75) }));
+  }
+  return layers;
+}

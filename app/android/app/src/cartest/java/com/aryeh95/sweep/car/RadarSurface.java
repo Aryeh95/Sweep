@@ -189,8 +189,14 @@ final class RadarSurface implements SurfaceCallback {
         call("setLayers(" + prefs.getBoolean("warnings", true) + ","
                 + prefs.getBoolean("tracks", false) + ","
                 + prefs.getBoolean("lightning", false) + ","
-                + prefs.getBoolean("precip", false) + ")");
+                + prefs.getBoolean("precip", false) + ","
+                + prefs.getBoolean("watches", false) + ")");
+        sendOrientation();
         call("setRadarStrength(" + LayerScreen.strength(context) + ")");
+    }
+
+    void sendOrientation() {
+        call("setHeadingUp(" + LayerScreen.prefs(context).getBoolean("headingUp", false) + ")");
     }
 
     void switchScale() {

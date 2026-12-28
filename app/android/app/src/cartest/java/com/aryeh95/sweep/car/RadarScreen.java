@@ -105,7 +105,10 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
                 .setOnClickListener(() -> getScreenManager().push(
                         new LayerScreen(getCarContext(), surface::sendLayers)))
                 .build();
-        ActionStrip.Builder tools = new ActionStrip.Builder().addAction(layers);
+        boolean headingUp = LayerScreen.prefs(getCarContext()).getBoolean("headingUp", false);
+        Action orientation = button(headingUp ? R.drawable.ic_car_heading : R.drawable.ic_car_north,
+                this::toggleOrientation);
+        ActionStrip.Builder tools = new ActionStrip.Builder().addAction(layers).addAction(orientation);
         // Narrow panes keep layers and the host's zoom buttons.
         if (!status.compact) tools.addAction(scale);
         return new MapWithContentTemplate.Builder()
@@ -115,6 +118,16 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
                         .setMapActionStrip(mapActions)
                         .build())
                 .build();
+    }
+
+    void toggleOrientation() {
+        android.content.SharedPreferences prefs = LayerScreen.prefs(getCarContext());
+        boolean headingUp = !prefs.getBoolean("headingUp", false);
+        prefs.edit().putBoolean("headingUp", headingUp).apply();
+        surface.sendOrientation();
+        androidx.car.app.CarToast.makeText(getCarContext(), headingUp ? "Heading up" : "North up",
+                androidx.car.app.CarToast.LENGTH_SHORT).show();
+        invalidate();
     }
 
     void onThemeChanged() {

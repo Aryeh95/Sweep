@@ -284,14 +284,16 @@ const StormTracks = ({
               permanent
               className={`${styles.trackLabel} ${arrival ? styles.trackLabelArrival : ""}`}
             >
-              {cell.id}
-              {arrival ? (
-                <>
-                  {" · "}
-                  {leadLabel(arrival.minutes)}
-                </>
-              ) : (cell.isNew ? " · new" : "")}
-              {severeHail(cell.hail) ? ` · ${t("radar.cellHailShort", { size: severeSize(cell.hail) })}` : ""}
+              <span className={styles.driveLabel}>
+                {cell.id}
+                {arrival ? (
+                  <>
+                    {" · "}
+                    {leadLabel(arrival.minutes)}
+                  </>
+                ) : (cell.isNew ? " · new" : "")}
+                {severeHail(cell.hail) ? ` · ${t("radar.cellHailShort", { size: severeSize(cell.hail) })}` : ""}
+              </span>
             </Tooltip>
           </CircleMarker>
           {/* Tap target: a wide invisible disc over the dot (a 5 px dot is
@@ -362,7 +364,7 @@ const StormTracks = ({
                   permanent
                   className={styles.trackTickLabel}
                 >
-                  {tickLabel(f.minutes)}
+                  <span className={styles.driveLabel}>{tickLabel(f.minutes)}</span>
                 </Tooltip>
               </CircleMarker>
             ) : null

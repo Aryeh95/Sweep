@@ -97,3 +97,16 @@ export function eventProductType(name) {
 // trend confidence; the third backed the air-quality alert card. All
 // three lost their data sources, and the banner now shows government
 // alerts only.
+
+/**
+ * Filter the cached survey so a layer change takes effect without a refetch.
+ * @param {object[]} alerts Nearby alerts.
+ * @param {object} layers Enabled alert products.
+ * @returns {object[]} Selected warnings and watches, excluding advisories.
+ */
+export function selectMapAlerts(alerts, { warnings, watches }) {
+  return alerts.filter((alert) => {
+    const type = eventProductType(alert?.eventType);
+    return (warnings && type === "warning") || (watches && type === "watch");
+  });
+}

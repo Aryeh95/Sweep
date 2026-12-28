@@ -117,7 +117,7 @@ import {
 import MapResizer from "./MapResizer";
 import RadarFocusControl from "./RadarFocusControl";
 import { EMBED } from "~/ui/embed";
-import { driveStation, carInsets, carRadarOpacity, carRailOffset, onCarChange } from "~/ui/carBridge";
+import { driveTypeOpacity, driveAlertLayers, driveWatch, driveStation, carInsets, carRadarOpacity, carRailOffset, onCarChange } from "~/ui/carBridge";
 import CarBridge from "./CarBridge";
 import {
   hasVal,
@@ -730,9 +730,10 @@ const NearbyAlertsOverlay = ({ alerts = NO_ALERTS, nightRed, dark = false }) => 
   // a Tornado Warning inside a Severe Thunderstorm Warning paints over
   // it, never under. Stable sort keeps the server's order within a rank.
   // Copy first -- never mutate the prop.
+  const rank = (name) => EMBED.car && driveWatch(name) ? -1 : warningPaintRank(name);
   const painted = [...alerts]
     .filter((a) => a && a.geometry && a.id)
-    .sort((a, b) => warningPaintRank(a.eventType) - warningPaintRank(b.eventType));
+    .sort((a, b) => rank(a.eventType) - rank(b.eventType));
   return (
     <>
       {painted.map((a) => {
@@ -741,7 +742,8 @@ const NearbyAlertsOverlay = ({ alerts = NO_ALERTS, nightRed, dark = false }) => 
         // through and the solid border stays distinct from the dashed
         // radar/risk circles. Ascending-severity sort keeps the worst
         // alert's coloured stroke painting last.
-        const layers = buildAlertPolygonLayers(a.eventType, nightRed, dark);
+        const base = buildAlertPolygonLayers(a.eventType, nightRed, dark);
+        const layers = EMBED.car ? driveAlertLayers(a.eventType, base) : base;
         return layers.map((ly, i) => (
           <GeoJSON key={`${a.id}-${i}`} data={a.geometry} style={() => ly} />
         ));
@@ -1181,7 +1183,9 @@ const WeatherMap = ({ zoom, dark }) => {
   // unmounted while the crossfade still wants to draw it (a gap in the
   // band). The single-site layer additionally needs a resolved site and
   // at least one discovered frame before it has anything to show.
-  const iemVisible = mosaicBackup ? { mosaic: true, site: false } : layerVisibility(currentMapZoom);
+  const driveType = EMBED.car && radarPrecipType;
+  const iemVisible = driveType ? { mosaic: true, site: currentMapZoom >= 8 }
+    : mosaicBackup ? { mosaic: true, site: false } : layerVisibility(currentMapZoom);
 
   // IEM tiles go through FilteredTileLayer whenever a pixel has to change:
   // the clear-air floor, or a palette other than the NWS one the tiles are
@@ -1454,7 +1458,8 @@ const WeatherMap = ({ zoom, dark }) => {
   // has not rendered yet paints nothing — in both cases the mosaic has to
   // hold its opacity rather than fade for a layer that will not replace it.
   const siteLayerDrawn = mountedSiteFrames.length > 0 || radialShown || currentLoopRadial;
-  const iemOpacity = mosaicBackup ? { mosaic: iemBaseOpacity, site: 0 }
+  const iemOpacity = driveType ? driveTypeOpacity(currentMapZoom, radialShown, iemBaseOpacity)
+    : mosaicBackup ? { mosaic: iemBaseOpacity, site: 0 }
     : layerOpacities(currentMapZoom, iemBaseOpacity, siteLayerDrawn);
 
   // Which radars are offline, for the red chips in the site picker. Polled
@@ -1485,7 +1490,7 @@ const WeatherMap = ({ zoom, dark }) => {
   // same timestamps. The mosaic row is exact when IEM's composite time
   // came through, approximate (schedule-derived, "~") otherwise. Storm
   // tracks report their product's scan time; lightning the newest flash.
-  const siteRowShown = showRadar && iemVisible.site && iemSiteAvailable && Boolean(iemSite) && Boolean(currentSiteFrame)
+  const siteRowShown = (!driveType || iemOpacity.site > 0) && showRadar && iemVisible.site && iemSiteAvailable && Boolean(iemSite) && Boolean(currentSiteFrame)
     && (radialShown || showIemSite || radarVelocity || radarPrecipType || radarCorrelation || radarAccumulation || currentLoopRadial);
   // In precipitation-type mode the mosaic row is the MRMS field's — the
   // live one on "latest", the loop frame nearest the playhead otherwise.
@@ -1523,7 +1528,7 @@ const WeatherMap = ({ zoom, dark }) => {
     return field;
   }, [precipLoopEntry]);
   const precipDisplayField = iemFromEnd === 0 ? precipMosaic.field : precipLoopField;
-  const precipMosaicShown = showRadar && radarPrecipType && iemVisible.mosaic && Boolean(precipDisplayField);
+  const precipMosaicShown = iemOpacity.mosaic > 0 && showRadar && radarPrecipType && iemVisible.mosaic && Boolean(precipDisplayField);
   // The QPE mosaic is newest-only: while the playhead is on history it
   // hides rather than claim a time it does not have.
   const qpeMosaicShown = showRadar && radarAccumulation && iemVisible.mosaic && iemFromEnd === 0 && Boolean(qpeMosaic.field);
@@ -1554,7 +1559,7 @@ const WeatherMap = ({ zoom, dark }) => {
       label: siteLabel,
       epoch: Number.isFinite(radialEpoch) ? radialEpoch : currentSiteFrame.epoch,
       approximate: false,
-      sourceStale: iemStale,
+      sourceStale: iemStale || (driveType && radial.stale),
     });
   }
   if (mosaicRowShown && radarPrecipType) {
@@ -2123,7 +2128,7 @@ const WeatherMap = ({ zoom, dark }) => {
               attribution={MRMS_ATTRIBUTION}
             />
           ) : null}
-          {showRadar && radarPrecipType && iemVisible.mosaic ? (
+          {showRadar && radarPrecipType && iemVisible.mosaic && iemOpacity.mosaic > 0 ? (
             <PrecipMosaicLayer
               field={precipDisplayField}
               opacity={iemOpacity.mosaic}

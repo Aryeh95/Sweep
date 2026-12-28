@@ -115,3 +115,61 @@ test("radar strength: medium by default, three steps, nonsense falls back to med
   setCarRadarStrength(9);
   assert.equal(carRadarOpacity(false), 0.55);
 });
+
+test("heading takes the short turn through north and rotates gestures back to map space", async () => {
+  const { nearestTurn, mapDelta } = await import("../client/src/ui/carOrientation.js");
+  assert.equal(nearestTurn(359, 1), 361);
+  assert.equal(nearestTurn(1, 359), -1);
+  assert.equal(nearestTurn(-721, 1), -719);
+  assert.deepEqual(mapDelta(50, 30, 90).map(Math.round), [-30, 50]);
+});
+
+test("the safe-area pivot and all four display corners survive a full turn", async () => {
+  const { carViewport, mapFocus } = await import("../client/src/ui/carOrientation.js");
+  for (const [w, h, x, y] of [[770, 700, -320, 0], [410, 620, 0, 80], [1200, 700, 350, -30]]) {
+    const view = carViewport(w, h, { x, y }, true);
+    for (let angle = 0; angle < 360; angle += 5) {
+      assert.deepEqual(mapFocus(view, (w - x) / 2, (h + y) / 2, angle), [view.x, view.y]);
+      for (const u of [0, w]) for (const v of [0, h]) {
+        const [a, b] = mapFocus(view, u, v, angle);
+        assert.ok(a >= 0 && a <= w + 2 * view.padX && b >= 0 && b <= h + 2 * view.padY);
+      }
+    }
+  }
+});
+
+test("car type view shows one classification, falling back while the local scan loads", async () => {
+  const { driveTypeOpacity } = await load();
+  for (const zoom of [7, 7.9, 8, 8.7, 10]) {
+    assert.deepEqual(driveTypeOpacity(zoom, false, 0.55), { mosaic: 0.55, site: 0 });
+    const { site, mosaic } = driveTypeOpacity(zoom, true, 0.55);
+    assert.equal(site, zoom >= 8 ? 0.55 : 0);
+    assert.equal(site + mosaic, 0.55);
+  }
+});
+
+test("flood watches are distinct from warnings and wind remains visible", async () => {
+  const { driveAlertLayers, driveWatch } = await load();
+  const stroke = (event) => driveAlertLayers(event, [{ weight: 2, dashArray: null }])[0];
+  assert.ok(driveWatch("Flood Watch"));
+  assert.ok(!driveWatch("Wind Advisory"));
+  assert.ok(!driveWatch("Flash Flood Warning"));
+  assert.ok(stroke("Flood Watch").dashArray);
+  assert.equal(stroke("Flood Warning").dashArray, null);
+  assert.ok(stroke("Flash Flood Warning").weight > stroke("High Wind Warning").weight);
+  assert.ok(stroke("Gale Warning").opacity > 0);
+  assert.equal(stroke("Tornado Warning").weight, 2);
+});
+
+test("watch and warning toggles independently select all hazard families", async () => {
+  const { selectMapAlerts } = await import("../client/src/ui/alertLogic.js");
+  const { driveAlertLayers } = await load();
+  const events = ["Flash Flood Warning", "Flood Watch", "Tornado Watch", "High Wind Warning", "Wind Advisory"];
+  const alerts = events.map((eventType) => ({ eventType }));
+  const selected = (warnings, watches) => selectMapAlerts(alerts, { warnings, watches }).map((a) => a.eventType);
+  assert.deepEqual(selected(false, false), []);
+  assert.deepEqual(selected(true, false), [events[0], events[3]]);
+  assert.deepEqual(selected(false, true), [events[1], events[2]]);
+  assert.deepEqual(selected(true, true), events.slice(0, 4));
+  assert.ok(driveAlertLayers("Tornado Watch", [{}])[0].dashArray);
+});

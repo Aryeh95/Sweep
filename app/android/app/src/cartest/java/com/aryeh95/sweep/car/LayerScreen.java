@@ -61,7 +61,8 @@ final class LayerScreen extends Screen {
     @Override
     public Template onGetTemplate() {
         ItemList list = new ItemList.Builder()
-                .addItem(option("warnings", "Weather warnings", true))
+                .addItem(option("warnings", "Warnings", true))
+                .addItem(option("watches", "Watches", false))
                 .addItem(option("tracks", "Storm tracks", false))
                 .addItem(option("lightning", "Lightning", false))
                 .addItem(option("precip", "Rain, snow & ice", false))

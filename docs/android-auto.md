@@ -12,7 +12,21 @@ doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
   offer a Local/Regional button: it names the current view, and each side
   returns to the zoom last used there. The host may collapse the status card on narrow
   screens, where a small label keeps the primary scan age visible.
-- The Layers menu saves weather warnings, storm tracks, lightning and
+- Tap the circled N next to Layers to switch from north up to heading up.
+  Tap the arrow to lock north up again. The car remembers the selection.
+  Heading comes from GPS course while moving. At a stop the last heading
+  holds. Pan freezes rotation until recenter. Raster road labels turn
+  with the map, while storm labels and controls stay upright.
+- Rain, snow & ice uses the regional MRMS surface classification below
+  zoom 8 and the local radar classification from zoom 8 once available.
+  These products can differ. Only one paints at a time.
+- The car surveys about 100 km around the last settled location, even
+  while panning. Watches are dashed, flood warnings solid and
+  heavier, wind and marine warnings quieter. Only mapped polygons from
+  available feeds can appear.
+- Warnings (default on) and Watches (default off) are independent Layers
+  switches across hazard types. Both off stops the nearby survey.
+- The Layers menu saves those switches, storm tracks, lightning and
   precipitation type separately from phone preferences. Radar strength
   steps through Light, Medium (default) and Strong.
 - The arrow turns blue with a usable GPS course. Gray means course unknown.

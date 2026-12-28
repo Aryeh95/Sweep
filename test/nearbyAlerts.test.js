@@ -89,3 +89,10 @@ test("circleBboxCorners: centre + four corners, correctly offset", () => {
   // Longitude offset is wider in degrees than latitude (cos(lat) < 1).
   assert.ok(Math.abs(corners[1][1] - LON) > dLat);
 });
+
+test("wide survey samples the original 50 km area and states along the edges", () => {
+  const wide = circleBboxCorners(LAT, LON, 100);
+  assert.equal(wide.length, 13);
+  assert.deepEqual(wide.slice(5, 9), circleBboxCorners(LAT, LON, 50).slice(1));
+  assert.ok(wide.some(([lat, lon]) => lat === LAT && lon > LON));
+});

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
+import driveOrientation from "./driveOrientation";
 import { panWithRailOffset } from "./geometry";
 import { carHasFix, onCarChange, pinchZoom, setCarInsets, setCarRadarStrength, carInsets, carRailOffset,
   carScales, carRadarStatus, observePosition, currentFix } from "~/ui/carBridge";
@@ -23,10 +24,13 @@ const STATUS_MS = 15 * 1000;
  */
 const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyView }) => {
   const map = useMap();
+  const orientation = useRef(null);
   const latest = useRef({});
   latest.current = { following, toggleFollow, ageRows, setDark, position, applyView };
 
   useEffect(() => {
+    const rotation = driveOrientation(map, () => latest.current.following);
+    orientation.current = rotation;
     const marker = L.marker([0, 0], {
       interactive: false, keyboard: false,
       icon: L.divIcon({
@@ -44,14 +48,15 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
       if (!map.hasLayer(marker)) marker.addTo(map);
       const svg = marker.getElement().firstElementChild;
       const heading = fix && Date.now() - fix.time < 15000 ? fix.heading : null;
-      svg.style.transform = `rotate(${heading ?? 0}deg)`;
+      svg.style.transform = `rotate(${rotation.update(heading)}deg)`;
       svg.style.fill = heading == null ? "#526882" : "#006de4";
       svg.style.filter = "drop-shadow(0 1px 3px #10243b)";
     };
     update();
     const stop = observePosition(update);
+    rotation.refresh = update;
     const timer = setInterval(update, 5000);
-    return () => { clearInterval(timer); stop(); marker.remove(); };
+    return () => { clearInterval(timer); stop(); marker.remove(); rotation.destroy(); };
   }, [map]);
 
   useEffect(() => {
@@ -75,6 +80,7 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
         ...carRadarStatus(latest.current.ageRows || [], Date.now()),
       }));
     };
+    const rotation = orientation.current;
     const scales = carScales();
     const onZoom = () => { scales.note(map.getZoom()); report(); };
     const zoom = (level) => {
@@ -83,14 +89,20 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
       map.setZoomAround(L.point((size.x - offset.x) / 2, (size.y + offset.y) / 2), level, { animate: false });
     };
     window.sweepCar = {
-      setLayers: (warnings, tracks, lightning, precip) => latest.current.applyView({
-        showWeatherAlerts: warnings, showStormTracks: tracks, showLightning: lightning,
+      setLayers: (warnings, tracks, lightning, precip, watches = false) => latest.current.applyView({
+        carAlerts: { warnings, watches },
+        showWeatherAlerts: warnings || watches, showStormTracks: tracks, showLightning: lightning,
         radarProduct: precip ? "PTYPE" : "N0B",
       }),
       setRadarStrength: setCarRadarStrength,
-      pan: (dx, dy) => { release(); map.panBy([dx, dy], { animate: false }); },
+      setHeadingUp: (enabled) => { rotation.mode(enabled); rotation.refresh(); },
+      pan: (dx, dy) => {
+        rotation.pause();
+        release();
+        map.panBy(rotation.pan(dx, dy), { animate: false });
+      },
       pinch: (x, y, factor) => {
-        map.setZoomAround(L.point(x, y), pinchZoom(map.getZoom(), factor), { animate: false });
+        map.setZoomAround(L.point(rotation.focus(x, y)), pinchZoom(map.getZoom(), factor), { animate: false });
       },
       zoomIn: () => zoom(pinchZoom(map.getZoom(), 2)),
       zoomOut: () => zoom(pinchZoom(map.getZoom(), 0.5)),
@@ -98,6 +110,7 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
       setDark: (dark) => latest.current.setDark(Boolean(dark)),
       recenter: () => {
         releasing = false;
+        rotation.resume();
         if (!latest.current.following) latest.current.toggleFollow();
         const fix = currentFix();
         const point = fix ? [fix.latitude, fix.longitude] : latest.current.position;
@@ -119,6 +132,8 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
     const off = onCarChange(report);
     return () => { map.off("resize", resize); map.off("zoomend", onZoom); clearInterval(id); off(); delete window.sweepCar; };
   }, [map]);
+
+  useEffect(() => { if (following) orientation.current.resume(); }, [following]);
 
   const rowKey = (ageRows || []).map((r) => `${r.label}:${r.epoch}:${r.sourceStale}`).join("|");
   useEffect(() => { window.sweepCar?.report(); }, [following, rowKey]);

@@ -358,7 +358,7 @@ async function resolveState(lat, lon) {
 }
 
 /**
- * The five sample points (centre + four bounding-box corners) of a radius
+ * The sample points (centre, corners and extra wide-area samples) of a radius
  * circle, used to discover which state(s) the circle spans. Pure — exported
  * for unit tests.
  *
@@ -370,13 +370,20 @@ async function resolveState(lat, lon) {
 function circleBboxCorners(lat, lon, radiusKm) {
   const dLat = radiusKm / KM_PER_DEG_LAT;
   const dLon = radiusKm / (Math.abs(kmPerDegLon(lat)) || 1e-9);
-  return [
+  const points = [
     [lat, lon],
     [lat + dLat, lon - dLon],
     [lat + dLat, lon + dLon],
     [lat - dLat, lon - dLon],
     [lat - dLat, lon + dLon],
   ];
+  // The widest survey can otherwise skip the states covered by the
+  // standard 50 km survey, or cross a narrow state between two corners.
+  if (radiusKm === 100) {
+    points.push(...circleBboxCorners(lat, lon, 50).slice(1),
+      [lat, lon - dLon], [lat, lon + dLon], [lat - dLat, lon], [lat + dLat, lon]);
+  }
+  return points;
 }
 
 /**

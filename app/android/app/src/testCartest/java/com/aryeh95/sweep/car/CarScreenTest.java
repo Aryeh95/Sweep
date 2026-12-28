@@ -66,7 +66,7 @@ public class CarScreenTest {
         assertEquals(4, t.getMapController().getMapActionStrip().getActions().size());
         Pane pane = ((PaneTemplate) t.getContentTemplate()).getPane();
         assertEquals(1, pane.getRows().size());
-        assertEquals(2, t.getActionStrip().getActions().size());
+        assertEquals(3, t.getActionStrip().getActions().size());
         // Pan is a standard action and cannot carry flags; everything else stays.
         for (androidx.car.app.model.Action a : t.getMapController().getMapActionStrip().getActions()) {
             if (a.getType() == androidx.car.app.model.Action.TYPE_CUSTOM) {
@@ -76,7 +76,21 @@ public class CarScreenTest {
         for (androidx.car.app.model.Action a : t.getActionStrip().getActions()) {
             assertEquals(androidx.car.app.model.Action.FLAG_IS_PERSISTENT, a.getFlags());
         }
-        assertEquals("Local", t.getActionStrip().getActions().get(1).getTitle().toString());
+        assertEquals("Local", t.getActionStrip().getActions().get(2).getTitle().toString());
+        controller.moveToState(Lifecycle.State.DESTROYED);
+    }
+
+    @Test
+    public void orientationPersistsAndCanBeReset() {
+        TestCarContext car = TestCarContext.createCarContext(RuntimeEnvironment.getApplication());
+        RadarScreen screen = new RadarScreen(car);
+        ScreenController controller = new ScreenController(screen);
+        controller.moveToState(Lifecycle.State.RESUMED);
+        assertEquals(false, LayerScreen.prefs(car).getBoolean("headingUp", false));
+        screen.toggleOrientation();
+        assertEquals(true, LayerScreen.prefs(car).getBoolean("headingUp", false));
+        screen.toggleOrientation();
+        assertEquals(false, LayerScreen.prefs(car).getBoolean("headingUp", true));
         controller.moveToState(Lifecycle.State.DESTROYED);
     }
 
@@ -86,9 +100,20 @@ public class CarScreenTest {
         LayerScreen layers = new LayerScreen(car, () -> { });
         androidx.car.app.model.ListTemplate template =
                 (androidx.car.app.model.ListTemplate) layers.onGetTemplate();
-        assertEquals(5, template.getSingleList().getItems().size());
+        assertEquals(6, template.getSingleList().getItems().size());
+        androidx.car.app.model.Row warnings = (androidx.car.app.model.Row) template.getSingleList().getItems().get(0);
+        androidx.car.app.model.Row watches = (androidx.car.app.model.Row) template.getSingleList().getItems().get(1);
+        assertEquals("Warnings", warnings.getTitle().toString());
+        assertEquals("Watches", watches.getTitle().toString());
+        assertEquals(true, warnings.getToggle().isChecked());
+        assertEquals(false, watches.getToggle().isChecked());
+        LayerScreen.prefs(car).edit().putBoolean("warnings", false).putBoolean("watches", true).apply();
+        androidx.car.app.model.ListTemplate restored = (androidx.car.app.model.ListTemplate)
+                new LayerScreen(car, () -> { }).onGetTemplate();
+        assertEquals(false, ((androidx.car.app.model.Row) restored.getSingleList().getItems().get(0)).getToggle().isChecked());
+        assertEquals(true, ((androidx.car.app.model.Row) restored.getSingleList().getItems().get(1)).getToggle().isChecked());
         assertEquals(1, LayerScreen.strength(car));
-        for (androidx.car.app.model.Item item : template.getSingleList().getItems().subList(0, 4)) {
+        for (androidx.car.app.model.Item item : template.getSingleList().getItems().subList(0, 5)) {
             org.junit.Assert.assertNotNull(((androidx.car.app.model.Row) item).getToggle());
         }
     }

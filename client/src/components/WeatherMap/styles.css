@@ -1452,6 +1452,13 @@
  * read as part of the track vector. Text with a paper-coloured halo
  * instead of a box, so the label sits ON the radar like RadarScope's
  * without covering echo. */
+/* Leaflet translates each tooltip to its geographic anchor. Counter-rotate
+ * the text inside it, so a turn cannot move that anchor. */
+.drive-label {
+  display: inline-block;
+  rotate: var(--drive-course, 0deg);
+}
+
 .track-label,
 .track-tick-label {
   padding: 0 2px;
