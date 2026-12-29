@@ -76,9 +76,15 @@ test("drive card only describes radar, flags stale secondary data and toggles re
   const site = { key: "site", label: "LWX", epoch: now - 120000 };
   const mosaic = { key: "mosaic", label: "Mosaic", epoch: now - 780000 };
   assert.equal(carRadarStatus([tracks], now).source, null);
+  assert.equal(carRadarStatus([site, { ...mosaic, epoch: now }], now).secondary, "Mosaic now");
   assert.deepEqual(carRadarStatus([site, mosaic, tracks], now),
-    { overlayDelay: "", source: "LWX", ageMin: 2, stale: true, secondary: "Mosaic · 13 min ago" });
+    { overlayDelay: "", source: "LWX", ageMin: 2, stale: true, secondary: "Mosaic 13m" });
   assert.equal(carRadarStatus([site, { ...tracks, sourceStale: true }], now).overlayDelay, "Tracks");
+  const restored = carScales("?localZoom=11.25&regionalZoom=6.75");
+  assert.equal(restored.next(6.75), 11.25);
+  assert.equal(restored.next(11.25), 6.75);
+  assert.equal(carScales("?localZoom=99&regionalZoom=3").next(7), 10);
+  assert.equal(carScales("?regionalZoom=3").next(11), 7);
   const scales = carScales();
   assert.equal(scales.next(8), 7);
   assert.equal(scales.next(7), 10);

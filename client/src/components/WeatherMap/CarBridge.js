@@ -81,8 +81,18 @@ const CarBridge = ({ following, toggleFollow, ageRows, setDark, position, applyV
       }));
     };
     const rotation = orientation.current;
-    const scales = carScales();
-    const onZoom = () => { scales.note(map.getZoom()); report(); };
+    const scales = carScales(window.location.search);
+    let savedZoom = map.getZoom();
+    scales.note(savedZoom);
+    const onZoom = () => {
+      const level = map.getZoom();
+      if (level !== savedZoom) {
+        savedZoom = level;
+        scales.note(level);
+        window.SweepCarHost?.onZoom?.(level);
+      }
+      report();
+    };
     const zoom = (level) => {
       const size = map.getSize();
       const offset = carRailOffset(carInsets());

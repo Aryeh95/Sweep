@@ -45,7 +45,16 @@ export default function driveOrientation(map, following) {
     map.invalidateSize({ animate: false });
     publish();
   };
+  // Report the displayed rotation, including a frozen pan. Coalesce the
+  // animation frames so the native action strip never updates at frame rate.
+  let compassTimer;
   const paint = () => {
+    if (enabled && compassTimer == null) {
+      compassTimer = setTimeout(() => {
+        compassTimer = null;
+        window.SweepCarHost?.onBearing?.(bearing);
+      }, 500);
+    }
     labels.style.setProperty("--drive-course", bearing + "deg");
     pane.style.rotate = bearing ? -bearing + "deg" : "";
     publish();
@@ -82,6 +91,8 @@ export default function driveOrientation(map, following) {
   return {
     mode(value) {
       if (enabled === value) return;
+      clearTimeout(compassTimer);
+      compassTimer = null;
       enabled = value;
       freeze();
       bearing = target = 0;
@@ -101,6 +112,7 @@ export default function driveOrientation(map, following) {
     focus: (x, y) => view ? mapFocus(view, x, y, bearing) : [x, y],
     destroy() {
       freeze();
+      clearTimeout(compassTimer);
       delete map.driveView;
       observer.disconnect();
       off();

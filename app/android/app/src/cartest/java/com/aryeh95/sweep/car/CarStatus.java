@@ -16,6 +16,18 @@ final class CarStatus {
     boolean stale;
     boolean regional;
     boolean compact;
+    int northStep;
+
+    // Invert the displayed course. A small dead band prevents jitter
+    // between adjacent five-degree icons, including at true north.
+    boolean setBearing(double bearing) {
+        if (!Double.isFinite(bearing)) return false;
+        double north = (-bearing % 360 + 360) % 360;
+        double delta = (north - northStep * 5 + 540) % 360 - 180;
+        if (Math.abs(delta) < 3) return false;
+        northStep = (int) Math.round(north / 5) % 72;
+        return true;
+    }
     String secondary = "";
     String overlayDelay = "";
     int ageMin = -1;
@@ -47,8 +59,8 @@ final class CarStatus {
                 return "Loading map";
             default:
                 if (source == null || ageMin < 0) return compact ? "Loading radar" : "Waiting for radar data";
-                String age = ageMin < 1 ? "now" : ageMin + " min ago";
-                if (compact && ageMin > 0) age = ageMin + "m";
+                String age = ageMin < 1 ? "now" : ageMin + "m";
+                if (!compact && !secondary.isEmpty()) return source + " " + age + " · " + secondary;
                 return source + " · " + age;
         }
     }
@@ -58,7 +70,7 @@ final class CarStatus {
         if (!locationGranted || !following || !hasFix) return locationLine();
         if (stale || ageMin >= 12) return "Radar delayed";
         if (!overlayDelay.isEmpty()) return overlayDelay + " delayed";
-        return compact ? "" : secondary;
+        return "";
     }
 
     String locationLine() {

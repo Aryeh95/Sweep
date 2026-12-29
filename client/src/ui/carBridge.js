@@ -129,12 +129,16 @@ export const publishPosition = (coords) => {
  * Zoom for the Local/Regional button. Each side returns to the zoom last
  * used there, within the range where the two views are clearly different.
  *
+ * @param {string} [search] Car-only zoom preferences supplied by the native host.
  * @returns {{note: Function, next: Function}} `note(zoom)` records a settled
  *   zoom, `next(zoom)` gives the zoom on the other side
  */
-export function carScales() {
-  let local = 10;
-  let regional = 7;
+export function carScales(search = "") {
+  const params = new URLSearchParams(search);
+  const savedLocal = Number(params.get("localZoom"));
+  const savedRegional = Number(params.get("regionalZoom"));
+  let local = savedLocal >= 9 && savedLocal <= 14 ? savedLocal : 10;
+  let regional = savedRegional >= 4 && savedRegional <= 7 ? savedRegional : 7;
   return {
     note: (zoom) => {
       if (zoom >= 9) local = zoom;
@@ -159,7 +163,7 @@ export const carRadarStatus = (rows, now) => {
     source: primary?.label || null,
     ageMin: primary ? age(primary) : null,
     stale: Boolean(primary?.sourceStale || other?.sourceStale || (other && age(other) >= 12)),
-    secondary: other ? `${other.label} · ${other.approximate ? "~" : ""}${age(other)} min ago` : "",
+    secondary: other ? `${other.label} ${other.approximate ? "~" : ""}${age(other) ? age(other) + "m" : "now"}` : "",
   };
 };
 

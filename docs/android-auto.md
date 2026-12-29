@@ -10,10 +10,14 @@ doesn't establish that a vehicle will offer Sweep in its small dashboard slot.
 - Layers, zoom and recenter are marked persistent, so the car should keep
   them on screen. If it hides them anyway, tap the map. Larger panes also
   offer a Local/Regional button: it names the current view, and each side
-  returns to the zoom last used there. The host may collapse the status card on narrow
+  returns to the zoom last used there. The car remembers the last zoom,
+  including fractional pinch levels, across sessions independently of the
+  phone. The normal status card combines both scan ages on one line, for
+  example `LWX 5m · Mosaic 1m`. The host may collapse the card on narrow
   screens, where a small label keeps the primary scan age visible.
 - Tap the circled N next to Layers to switch from north up to heading up.
-  Tap the arrow to lock north up again. The car remembers the selection.
+  In heading-up mode the filled compass tip points north, updating in
+  five-degree steps. Tap it to lock north up again. The car remembers the selection.
   Heading comes from GPS course while moving. At a stop the last heading
   holds. Pan freezes rotation until recenter.
 - Both orientations use MapLibre and OpenFreeMap vector tiles. Major roads,

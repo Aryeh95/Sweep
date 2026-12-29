@@ -2,6 +2,7 @@ package com.aryeh95.sweep.car;
 
 import android.annotation.SuppressLint;
 import android.app.Presentation;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
@@ -46,13 +47,15 @@ final class RadarSurface implements SurfaceCallback {
     private static final String TAG = "SweepCar";
     // Same origin as the phone UI (Capacitor's https://localhost), so the
     // page can read the phone app's last position and basemap token.
-    static final String URL =
-            "https://localhost/index.html?embed=1&car=1&zoom=8&alerts=1&chip=0&theme=";
+    private static final String URL =
+            "https://localhost/index.html?embed=1&car=1&alerts=1&chip=0";
     private static final long FLUSH_MS = 33;
     private static final int MAX_RENDERER_RESTARTS = 3;
 
     private final CarContext context;
     private final CarStatus status;
+    private final SharedPreferences prefs;
+    private volatile Host host;
     private final Runnable onStatus;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable flush = this::flushPan;
@@ -72,6 +75,8 @@ final class RadarSurface implements SurfaceCallback {
 
     RadarSurface(CarContext context, CarStatus status, Runnable onStatus) {
         this.context = context;
+        prefs = LayerScreen.prefs(context);
+        status.regional = savedZoom() < 8;
         this.status = status;
         this.onStatus = onStatus;
     }
@@ -185,7 +190,6 @@ final class RadarSurface implements SurfaceCallback {
     }
 
     void sendLayers() {
-        android.content.SharedPreferences prefs = LayerScreen.prefs(context);
         call("setLayers(" + prefs.getBoolean("warnings", true) + ","
                 + prefs.getBoolean("tracks", false) + ","
                 + prefs.getBoolean("lightning", false) + ","
@@ -196,7 +200,7 @@ final class RadarSurface implements SurfaceCallback {
     }
 
     void sendOrientation() {
-        call("setHeadingUp(" + LayerScreen.prefs(context).getBoolean("headingUp", false) + ")");
+        call("setHeadingUp(" + prefs.getBoolean("headingUp", false) + ")");
     }
 
     void switchScale() {
@@ -241,6 +245,7 @@ final class RadarSurface implements SurfaceCallback {
         if (web == null) return;
         ViewGroup parent = (ViewGroup) web.getParent();
         if (parent != null) parent.removeView(web);
+        host = null;
         web.destroy();
         web = null;
     }
@@ -257,7 +262,9 @@ final class RadarSurface implements SurfaceCallback {
         settings.setAllowContentAccess(false);
         // The phone's font-size setting must not resize the car's map chrome.
         settings.setTextZoom(100);
-        web.addJavascriptInterface(new Host(), "SweepCarHost");
+        host = new Host();
+        status.northStep = 0;
+        web.addJavascriptInterface(host, "SweepCarHost");
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(
@@ -305,7 +312,30 @@ final class RadarSurface implements SurfaceCallback {
             }
         });
         presentation.setContentView(web);
-        web.loadUrl(URL + (context.isDarkMode() ? "dark" : "light"));
+        web.loadUrl(startUrl());
+    }
+
+    private float savedZoom() {
+        float value = prefs.getFloat("zoom", 8f);
+        return value >= 4 && value <= 14 ? value : 8f;
+    }
+
+    String startUrl() {
+        // Leaflet reads its initial zoom only at mount. Avoid a second tile
+        // load and a jump through the default level while restoring the map.
+        return URL + "&zoom=" + savedZoom()
+                + "&localZoom=" + prefs.getFloat("localZoom", 10f)
+                + "&regionalZoom=" + prefs.getFloat("regionalZoom", 7f)
+                + "&theme=" + (context.isDarkMode() ? "dark" : "light");
+    }
+
+    void saveZoom(double value) {
+        if (!(value >= 4 && value <= 14)) return;
+        float zoom = (float) value;
+        SharedPreferences.Editor edit = prefs.edit().putFloat("zoom", zoom);
+        if (zoom >= 9) edit.putFloat("localZoom", zoom);
+        else if (zoom <= 7) edit.putFloat("regionalZoom", zoom);
+        edit.apply();
     }
 
     /** Serves the bundled web app (assets/public), as Capacitor does. */
@@ -329,8 +359,22 @@ final class RadarSurface implements SurfaceCallback {
     /** Called by the page, on a WebView thread. */
     private final class Host {
         @JavascriptInterface
+        public void onZoom(double value) {
+            if (host == this) saveZoom(value);
+        }
+
+        @JavascriptInterface
+        public void onBearing(double bearing) {
+            main.post(() -> {
+                if (host == this && prefs.getBoolean("headingUp", false)
+                        && status.setBearing(bearing)) onStatus.run();
+            });
+        }
+
+        @JavascriptInterface
         public void onReady() {
             main.post(() -> {
+                if (host != this) return;
                 setPage(CarStatus.Page.READY, "");
                 sendInsets();
                 sendTheme();
@@ -341,6 +385,7 @@ final class RadarSurface implements SurfaceCallback {
         @JavascriptInterface
         public void onStatus(String json) {
             main.post(() -> {
+                if (host != this) return;
                 RadarWidget.carFix(context, json);
                 status.update(json);
                 onStatus.run();

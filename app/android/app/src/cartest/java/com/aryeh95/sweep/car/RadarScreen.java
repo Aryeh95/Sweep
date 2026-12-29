@@ -33,9 +33,19 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
     private final CarStatus status = new CarStatus();
     private final RadarSurface surface;
     private String shown = "";
+    private final int[] compass;
 
     RadarScreen(@NonNull CarContext context) {
         super(context);
+        android.content.res.TypedArray icons = context.getResources().obtainTypedArray(R.array.car_compass);
+        try {
+            compass = new int[icons.length()];
+            for (int i = 0; i < compass.length; i++) {
+                compass[i] = icons.getResourceId(i, R.drawable.ic_car_north);
+            }
+        } finally {
+            icons.recycle();
+        }
         status.locationGranted = hasLocation();
         surface = new RadarSurface(context, status, this::refresh);
         getLifecycle().addObserver(this);
@@ -61,11 +71,13 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
         surface.release();
     }
 
-    /** Re-send the template only when its words change: hosts limit refreshes. */
+    private String templateKey() {
+        return status.radarLine() + "\n" + status.detailLine() + status.regional + status.compact
+                + ":" + status.northStep;
+    }
+
     private void refresh() {
-        String next = status.radarLine() + "\n" + status.detailLine() + status.regional + status.compact;
-        if (next.equals(shown)) return;
-        invalidate();
+        if (!templateKey().equals(shown)) invalidate();
     }
 
     private boolean hasLocation() {
@@ -80,7 +92,7 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
     public Template onGetTemplate() {
         String radar = status.radarLine();
         String detail = status.detailLine();
-        shown = radar + "\n" + detail + status.regional + status.compact;
+        shown = templateKey();
         Row.Builder row = new Row.Builder().setTitle(radar);
         if (!detail.isEmpty()) row.addText(detail);
         Pane pane = new Pane.Builder().addRow(row.build()).build();
@@ -106,7 +118,7 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
                         new LayerScreen(getCarContext(), surface::sendLayers)))
                 .build();
         boolean headingUp = LayerScreen.prefs(getCarContext()).getBoolean("headingUp", false);
-        Action orientation = button(headingUp ? R.drawable.ic_car_heading : R.drawable.ic_car_north,
+        Action orientation = button(headingUp ? compass[status.northStep] : R.drawable.ic_car_north,
                 this::toggleOrientation);
         ActionStrip.Builder tools = new ActionStrip.Builder().addAction(layers).addAction(orientation);
         // Narrow panes keep layers and the host's zoom buttons.
@@ -124,6 +136,7 @@ final class RadarScreen extends Screen implements DefaultLifecycleObserver {
         android.content.SharedPreferences prefs = LayerScreen.prefs(getCarContext());
         boolean headingUp = !prefs.getBoolean("headingUp", false);
         prefs.edit().putBoolean("headingUp", headingUp).apply();
+        status.northStep = 0;
         surface.sendOrientation();
         androidx.car.app.CarToast.makeText(getCarContext(), headingUp ? "Heading up" : "North up",
                 androidx.car.app.CarToast.LENGTH_SHORT).show();

@@ -34,10 +34,10 @@ public class CarScreenTest {
         assertEquals("LWX · now", s.radarLine());
         assertEquals("Waiting for GPS", s.locationLine());
         s.update("{\"following\":true,\"hasFix\":true,\"source\":\"LWX\",\"ageMin\":4}");
-        assertEquals("LWX · 4 min ago", s.radarLine());
+        assertEquals("LWX · 4m", s.radarLine());
         assertEquals("Following you", s.locationLine());
         s.update("not json");
-        assertEquals("LWX · 4 min ago", s.radarLine());
+        assertEquals("LWX · 4m", s.radarLine());
     }
 
     @Test
@@ -47,8 +47,10 @@ public class CarScreenTest {
         s.locationGranted = s.hasFix = s.following = true;
         s.ageMin = 2;
         assertEquals("", s.detailLine());
-        s.secondary = "Mosaic · 1 min ago";
-        assertEquals(s.secondary, s.detailLine());
+        s.source = "LWX";
+        s.secondary = "Mosaic 1m";
+        assertEquals("LWX 2m · Mosaic 1m", s.radarLine());
+        assertEquals("", s.detailLine());
         s.ageMin = 12;
         assertEquals("Radar delayed", s.detailLine());
         s.following = false;
@@ -92,6 +94,49 @@ public class CarScreenTest {
         screen.toggleOrientation();
         assertEquals(false, LayerScreen.prefs(car).getBoolean("headingUp", true));
         controller.moveToState(Lifecycle.State.DESTROYED);
+    }
+
+    @Test
+    public void restoreZoomAcrossCarSessions() {
+        TestCarContext car = TestCarContext.createCarContext(RuntimeEnvironment.getApplication());
+        RadarSurface first = new RadarSurface(car, new CarStatus(), () -> { });
+        assertEquals("8.0", android.net.Uri.parse(first.startUrl()).getQueryParameter("zoom"));
+        first.saveZoom(11.25);
+        first.saveZoom(6.75);
+        first.saveZoom(Double.NaN);
+        first.saveZoom(20);
+        first.release();
+        CarStatus status = new CarStatus();
+        RadarSurface reopened = new RadarSurface(car, status, () -> { });
+        android.net.Uri uri = android.net.Uri.parse(reopened.startUrl());
+        assertEquals("6.75", uri.getQueryParameter("zoom"));
+        assertEquals("11.25", uri.getQueryParameter("localZoom"));
+        assertEquals("6.75", uri.getQueryParameter("regionalZoom"));
+        assertEquals(true, status.regional);
+        reopened.release();
+    }
+
+    @Test
+    public void compassPointsToNorthAndWrapsWithoutJitter() {
+        CarStatus s = new CarStatus();
+        assertEquals(true, s.setBearing(90));
+        assertEquals(270, s.northStep * 5);
+        assertEquals(false, s.setBearing(92));
+        assertEquals(true, s.setBearing(180));
+        assertEquals(180, s.northStep * 5);
+        assertEquals(true, s.setBearing(-90));
+        assertEquals(90, s.northStep * 5);
+        assertEquals(true, s.setBearing(719));
+        assertEquals(0, s.northStep);
+        assertEquals(false, s.setBearing(361));
+        assertEquals(false, s.setBearing(Double.NaN));
+        TestCarContext car = TestCarContext.createCarContext(RuntimeEnvironment.getApplication());
+        android.content.res.TypedArray icons = car.getResources().obtainTypedArray(com.aryeh95.sweep.R.array.car_compass);
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < icons.length(); i++) seen.add(icons.getResourceId(i, 0));
+        icons.recycle();
+        assertEquals(false, seen.contains(0));
+        assertEquals(72, seen.size());
     }
 
     @Test
@@ -143,8 +188,8 @@ public class CarScreenTest {
                     new Surface(new SurfaceTexture(width)), width, 720, 160));
             radar.onStableAreaChanged(new Rect(20, 120, width - 80, 720));
             assertEquals(status.error, CarStatus.Page.READY, status.page);
-            assertEquals(width == 410 ? "LWX · 4m" : "LWX · 4 min ago", status.radarLine());
-            assertEquals(width == 410 ? "" : "Mosaic", status.detailLine());
+            assertEquals("", status.detailLine());
+            assertEquals(width == 410 ? "LWX · 4m" : "LWX 4m · Mosaic", status.radarLine());
             status.stale = true;
             assertEquals("Radar delayed", status.detailLine());
             status.stale = false;

@@ -1,5 +1,30 @@
 apply plugin: 'com.android.application'
 
+// AndroidX compares resource IDs when diffing action icons. Rotated bitmaps
+// can compare equal, so give each compass direction its own vector resource.
+abstract class CarCompassResources extends DefaultTask {
+    @InputFile abstract RegularFileProperty getNeedle()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction void generate() {
+        def root = outputDir.get().asFile
+        def drawable = new File(root, 'drawable')
+        def values = new File(root, 'values')
+        drawable.mkdirs()
+        values.mkdirs()
+        def xml = needle.get().asFile.getText('UTF-8')
+        def items = (0..<360).step(5).collect { angle ->
+            if (angle == 0) return '<item>@drawable/ic_car_heading</item>'
+            def name = "car_compass_${angle}"
+            new File(drawable, "${name}.xml").setText(xml.replace('android:rotation="0"',
+                    "android:rotation=\"${angle}\""), 'UTF-8')
+            "<item>@drawable/${name}</item>"
+        }
+        new File(values, 'car_compass.xml').setText(
+                '<resources><array name="car_compass">' + items.join() + '</array></resources>', 'UTF-8')
+    }
+}
+
 // Release signing. A debug-signed APK carries the universal `CN=Android Debug`
 // certificate that every debug build on earth shares, and `assembleDebug` also
 // marks the app debuggable — both of which Play Protect treats as suspicious
@@ -31,7 +56,7 @@ android {
         applicationId "com.aryeh95.sweep"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (carRelease ? 50 : 47)
+        versionCode (carRelease ? 51 : 47)
         versionName "2.14.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -68,7 +93,7 @@ android {
         release {
             if (carRelease) {
                 manifestPlaceholders = [carLabel: "Sweep"]
-                versionNameSuffix "-auto7"
+                versionNameSuffix "-auto8"
             }
             if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
@@ -97,6 +122,15 @@ android {
     }
     testOptions {
         unitTests.includeAndroidResources = true
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    if (variant.buildType == 'cartest' || (carRelease && variant.buildType == 'release')) {
+        def compass = tasks.register("generate${variant.name.capitalize()}Compass", CarCompassResources) {
+            needle.set(layout.projectDirectory.file("src/cartest/res/drawable/ic_car_heading.xml"))
+        }
+        variant.sources.res.addGeneratedSourceDirectory(compass, { it.outputDir })
     }
 }
 
